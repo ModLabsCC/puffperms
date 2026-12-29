@@ -72,10 +72,14 @@ impl Storage {
 
     /// Whether somebody changed a file by hand
     pub fn changed_outside(&self) -> bool {
+        let mut changed = false;
         // Every place has to look, so that it remembers what it saw
-        self.places().iter().fold(false, |changed, place| {
-            matches!(&***place, Backend::File(store) if store.changed_outside()) || changed
-        })
+        for place in self.places() {
+            if let Backend::File(store) = &**place {
+                changed |= store.changed_outside();
+            }
+        }
+        changed
     }
 }
 

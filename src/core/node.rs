@@ -6,7 +6,6 @@ use serde_json::{Map, Value, json};
 
 use super::context::{ContextSet, scalar};
 
-pub const MAX_PERMISSION_LENGTH: usize = 200;
 pub const MAX_NAME_LENGTH: usize = 36;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -185,16 +184,11 @@ pub fn valid_group_name(name: &str) -> bool {
     !name.is_empty() && name.chars().count() <= MAX_NAME_LENGTH && !name.contains(' ')
 }
 
-pub fn valid_permission(key: &str) -> bool {
-    !key.is_empty() && key.chars().count() <= MAX_PERMISSION_LENGTH
-}
-
-/// How exactly two nodes have to match
+/// What does not have to be the same in two nodes
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Equality {
-    IgnoreExpiryTime,
-    IgnoreExpiryTimeAndValue,
-    IgnoreValueOrIfTemporary,
+pub enum Ignoring {
+    Expiry,
+    ExpiryAndValue,
 }
 
 #[derive(Clone, Debug, Eq)]
@@ -353,14 +347,13 @@ impl Node {
         self.wildcard_level().is_some()
     }
 
-    pub fn matches(&self, other: &Self, equality: Equality) -> bool {
+    pub fn matches(&self, other: &Self, ignoring: Ignoring) -> bool {
         let same = self.key == other.key && self.contexts == other.contexts;
-        same && match equality {
-            Equality::IgnoreExpiryTime => {
+        same && match ignoring {
+            Ignoring::Expiry => {
                 self.value == other.value && self.is_temporary() == other.is_temporary()
             }
-            Equality::IgnoreExpiryTimeAndValue => self.is_temporary() == other.is_temporary(),
-            Equality::IgnoreValueOrIfTemporary => true,
+            Ignoring::ExpiryAndValue => self.is_temporary() == other.is_temporary(),
         }
     }
 

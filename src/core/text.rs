@@ -480,15 +480,6 @@ pub fn set_languages(languages: HashMap<String, Language>) {
     }
 }
 
-pub fn installed_languages() -> Vec<String> {
-    let mut out: Vec<String> = LANGUAGES
-        .read()
-        .map(|languages| languages.keys().cloned().collect())
-        .unwrap_or_default();
-    out.sort();
-    out
-}
-
 fn lookup(locale: &str, key: &str) -> String {
     let full = format!("luckperms.{key}");
     let locale = locale.to_lowercase().replace('-', "_");
@@ -504,6 +495,7 @@ fn lookup(locale: &str, key: &str) -> String {
 }
 
 /// Whether the English language file has this line
+#[cfg(test)]
 pub fn has_key(key: &str) -> bool {
     ENGLISH.contains_key(&format!("luckperms.{key}"))
 }

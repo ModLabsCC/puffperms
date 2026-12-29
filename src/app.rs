@@ -4,11 +4,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use futures_util::future::LocalBoxFuture;
+use futures_util::future::{AbortHandle, LocalBoxFuture, abortable};
 use futures_util::lock::Mutex;
 use futures_util::stream;
 use serde_json::{Value, json};
@@ -98,7 +97,7 @@ impl Sender {
 struct Current {
     until: u128,
     contexts: ContextSet,
-    data: Arc<CachedData>,
+    data: Rc<CachedData>,
 }
 
 struct Loaded {
@@ -135,7 +134,6 @@ enum Job {
 pub struct App {
     pub host: Rc<dyn Host>,
     pub folder: PathBuf,
-    pub puffcube: Puffcube,
     pub found: Found,
     pub storage: Storage,
     pub messages: Option<Messages>,
@@ -156,6 +154,10 @@ pub struct App {
     update_waits: Cell<bool>,
     sync_waits: Cell<bool>,
     stopped: Cell<bool>,
+    /// Somebody can use other commands than those they see
+    commands_changed: Cell<bool>,
+    /// What runs until the server stops
+    tasks: RefCell<Vec<AbortHandle>>,
     /// Permissions that somebody asked for
     asked: RefCell<BTreeSet<String>>,
     /// When players typed their last command
@@ -201,7 +203,7 @@ impl App {
         puffcube: Puffcube,
     ) -> Result<Rc<Self>> {
         let (config, contexts) = Self::read_files(&folder)?;
-        let found = puffcube.find().await;
+        let found = puffcube.find_again(&folder).await?;
         let opener = Opener {
             config: &config,
             folder: &folder,
@@ -225,7 +227,6 @@ impl App {
             kept: Kept::default(),
             host,
             folder,
-            puffcube,
             found,
             storage,
             messages,
@@ -241,12 +242,27 @@ impl App {
             update_waits: Cell::default(),
             sync_waits: Cell::default(),
             stopped: Cell::default(),
+            commands_changed: Cell::default(),
+            tasks: RefCell::default(),
             asked: RefCell::default(),
             typed: RefCell::default(),
         });
         app.sync().await?;
         app.run_background();
         Ok(app)
+    }
+
+    /// Runs something next to everything else, but not longer than the server
+    pub fn run(&self, task: impl Future<Output = ()> + 'static) {
+        let (task, handle) = abortable(task);
+        let mut tasks = self.tasks.borrow_mut();
+        tasks.retain(|task| !task.is_aborted());
+        tasks.push(handle.clone());
+        spawn(async move {
+            let _ = task.await;
+            // It is over, so nobody has to remember it
+            handle.abort();
+        });
     }
 
     /// Finishes what is still to do before the server stops
@@ -264,20 +280,23 @@ impl App {
             }
             sleep(Duration::from_millis(50)).await;
         }
+        for task in self.tasks.borrow_mut().drain(..) {
+            task.abort();
+        }
     }
 
     fn run_background(self: &Rc<Self>) {
         let app = self.clone();
-        spawn(async move {
+        self.run(async move {
             let mut synced = time::now();
-            while !app.stopped.get() {
+            loop {
                 sleep(TICK).await;
                 app.tick(&mut synced).await;
             }
         });
         if self.messages.is_some() {
             let app = self.clone();
-            spawn(async move {
+            self.run(async move {
                 if let Some(messages) = &app.messages {
                     messages
                         .listen(
@@ -300,6 +319,9 @@ impl App {
     async fn tick(self: &Rc<Self>, synced: &mut i64) {
         self.remove_expired().await;
         self.unload_absent();
+        if self.commands_changed.take() {
+            self.refresh_soon();
+        }
         let config = self.config();
         let minutes = i64::try_from(config.sync_minutes).unwrap_or(0);
         if minutes > 0 && time::now() - *synced >= minutes * 60 {
@@ -481,7 +503,7 @@ impl App {
     // ---- What somebody may do -----------------------------------------------------------------
 
     /// Contexts and permissions that count for a player right now
-    pub fn current(&self, id: &str) -> Option<(ContextSet, Arc<CachedData>)> {
+    pub fn current(&self, id: &str) -> Option<(ContextSet, Rc<CachedData>)> {
         let now = time::millis();
         if let Some(current) = &self.state.borrow().users.get(id)?.current
             && now < current.until
@@ -505,6 +527,12 @@ impl App {
             tracks,
         };
         let data = cache.get(world, Subject::User(&loaded.user), &query);
+        if let Some(before) = &loaded.current
+            && !Rc::ptr_eq(&before.data, &data)
+            && before.data.permissions != data.permissions
+        {
+            self.commands_changed.set(true);
+        }
         loaded.current = Some(Current {
             until: now + CONTEXTS_MILLIS,
             contexts: contexts.clone(),
@@ -669,21 +697,13 @@ impl App {
 
     /// World or game mode of a player are different now
     pub fn moved(self: &Rc<Self>, id: &str) {
-        let before = {
-            let mut state = self.state.borrow_mut();
-            let Some(loaded) = state.users.get_mut(id) else {
-                return;
-            };
-            loaded.current.take().map(|current| current.data)
-        };
-        let after = self.current(id).map(|(_, data)| data);
-        let same = match (&before, &after) {
-            (Some(before), Some(after)) => {
-                Arc::ptr_eq(before, after) || before.permissions == after.permissions
-            }
-            _ => false,
-        };
-        if !same {
+        if let Some(loaded) = self.state.borrow_mut().users.get_mut(id)
+            && let Some(current) = &mut loaded.current
+        {
+            current.until = 0;
+        }
+        self.current(id);
+        if self.commands_changed.take() {
             self.refresh_soon();
         }
     }

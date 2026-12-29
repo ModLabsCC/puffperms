@@ -144,10 +144,11 @@ meta-formatting:
     end-spacer: ""
 
 # Show prefix and suffix in chat. LuckPerms leaves this to other plugins, and so does puffperms
-# unless you turn it on. You can use <prefix>, <name>, <suffix>, <group> and <message>.
+# unless you turn it on. You can use <prefix>, <name>, <suffix>, <group> and <message>, and colours
+# such as <gray>. If a prefix ends with a colour, the name has it, too.
 chat-formatter:
   enabled: false
-  message-format: "<prefix><name><suffix>: <message>"
+  message-format: "<prefix><name><suffix><reset>: <message>"
 
 # In which order groups of groups are looked at: breadth-first, depth-first-pre-order or
 # depth-first-post-order. After that, they can be sorted by weight once more.
@@ -236,6 +237,10 @@ commands-read-only-mode:
 disable-luckperms-commands:
   players: false
   console: false
+
+# Get the messages of puffperms in other languages from LuckPerms, at most once a day. Players see
+# the language that they chose in Minecraft. Your own ones go to translations/custom.
+auto-install-translations: true
 
 # The website for /lp editor, /lp verbose and /lp tree. On Puffcube, puffperms reaches it through
 # Puffcube. Only change this if you run the website yourself. (restart)

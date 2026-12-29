@@ -724,7 +724,7 @@ impl Live {
         store.lives.borrow_mut().insert(id, live.clone());
 
         let (app, this) = (call.app.clone(), live.clone());
-        spawn(async move {
+        call.app.run(async move {
             while let Some(frame) = this.socket.receive().await {
                 if this.closed.get() {
                     break;
@@ -742,7 +742,7 @@ impl Live {
             this.end(&app).await;
         });
         let (app, this) = (call.app.clone(), live.clone());
-        spawn(async move {
+        call.app.run(async move {
             sleep(UNUSED).await;
             loop {
                 let silent = time::now() - this.last_ping.get() > SILENT_SECONDS;

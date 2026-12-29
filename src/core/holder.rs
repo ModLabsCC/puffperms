@@ -1,9 +1,7 @@
 //! Users, groups and tracks, and the nodes they have.
 
-use std::collections::BTreeSet;
-
 use super::context::ContextSet;
-use super::node::{Equality, HolderType, Node, NodeKind, Origin};
+use super::node::{HolderType, Ignoring, Node, NodeKind, Origin};
 
 pub const DEFAULT_GROUP: &str = "default";
 
@@ -31,7 +29,7 @@ impl NodeMap {
     /// Adds a node and takes away what it replaces
     pub fn add(&mut self, node: Node) {
         self.0
-            .retain(|other| !node.matches(other, Equality::IgnoreExpiryTimeAndValue));
+            .retain(|other| !node.matches(other, Ignoring::ExpiryAndValue));
         let at = self
             .0
             .partition_point(|other| other.compare_with_context(&node).is_lt());
@@ -41,7 +39,7 @@ impl NodeMap {
     /// Takes away nodes with the same key and context, whatever value they have
     pub fn remove(&mut self, node: &Node) {
         self.0
-            .retain(|other| !node.matches(other, Equality::IgnoreExpiryTimeAndValue));
+            .retain(|other| !node.matches(other, Ignoring::ExpiryAndValue));
     }
 
     pub fn remove_exact(&mut self, node: &Node) {
@@ -180,14 +178,14 @@ pub trait Holder: Clone {
     fn nodes(&self) -> &NodeMap;
     fn nodes_mut(&mut self) -> &mut NodeMap;
 
-    fn has(&self, node: &Node, equality: Equality) -> bool {
+    fn has(&self, node: &Node, equality: Ignoring) -> bool {
         self.nodes()
             .iter()
             .any(|other| node.matches(other, equality))
     }
 
     fn set_node(&mut self, node: Node) -> Mutation {
-        if self.has(&node, Equality::IgnoreExpiryTime) || self.is_itself(&node) {
+        if self.has(&node, Ignoring::Expiry) || self.is_itself(&node) {
             return Mutation::AlreadyHas;
         }
         self.nodes_mut().add(node);
@@ -206,7 +204,7 @@ pub trait Holder: Clone {
             && let Some(old) = self
                 .nodes()
                 .iter()
-                .find(|other| node.matches(other, Equality::IgnoreExpiryTimeAndValue))
+                .find(|other| node.matches(other, Ignoring::ExpiryAndValue))
                 .cloned()
         {
             let old_expiry = old.expiry.unwrap_or_default();
@@ -226,7 +224,7 @@ pub trait Holder: Clone {
     }
 
     fn unset_node(&mut self, node: &Node) -> Mutation {
-        if !self.has(node, Equality::IgnoreExpiryTimeAndValue) {
+        if !self.has(node, Ignoring::ExpiryAndValue) {
             return Mutation::Lacks;
         }
         self.nodes_mut().remove(node);
@@ -238,7 +236,7 @@ pub trait Holder: Clone {
         let old = self
             .nodes()
             .iter()
-            .find(|other| node.matches(other, Equality::IgnoreExpiryTimeAndValue))
+            .find(|other| node.matches(other, Ignoring::ExpiryAndValue))
             .cloned();
         if let Some(old) = old
             && let Some(expiry) = old.expiry
@@ -517,13 +515,6 @@ impl Track {
             to: previous.clone(),
         }
     }
-}
-
-/// Every group name that the tracks and nodes speak of
-pub fn mentioned_groups<'a>(nodes: impl Iterator<Item = &'a Node>) -> BTreeSet<String> {
-    nodes
-        .filter_map(|node| node.group_name().map(str::to_owned))
-        .collect()
 }
 
 #[cfg(test)]

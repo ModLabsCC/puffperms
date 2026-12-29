@@ -43,6 +43,7 @@ impl ContextSet {
         }
     }
 
+    #[cfg(test)]
     pub fn with(mut self, key: &str, value: &str) -> Self {
         self.add(key, value);
         self

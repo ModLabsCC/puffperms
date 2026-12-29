@@ -375,7 +375,7 @@ impl Config {
     }
 }
 
-const CHAT_FORMAT: &str = "<prefix><name><suffix>: <message>";
+const CHAT_FORMAT: &str = "<prefix><name><suffix><reset>: <message>";
 
 /// `contexts.json`: contexts that this server always has, and those that commands use if you do
 /// not name one

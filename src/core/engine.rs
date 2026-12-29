@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-use std::sync::Arc;
+use std::rc::Rc;
 
 use fancy_regex::Regex;
 
@@ -576,18 +576,13 @@ impl CachedData {
 
 /// Remembers what was worked out until something changes
 #[derive(Default)]
-pub struct Cache(HashMap<HolderId, HashMap<Query, Arc<CachedData>>>);
+pub struct Cache(HashMap<HolderId, HashMap<Query, Rc<CachedData>>>);
 
 /// More contexts than this for one player are not remembered
 const MAX_QUERIES: usize = 32;
 
 impl Cache {
-    pub fn get(
-        &mut self,
-        world: World<'_>,
-        subject: Subject<'_>,
-        query: &Query,
-    ) -> Arc<CachedData> {
+    pub fn get(&mut self, world: World<'_>, subject: Subject<'_>, query: &Query) -> Rc<CachedData> {
         let of_holder = self.0.entry(subject.id()).or_default();
         if let Some(data) = of_holder.get(query) {
             return data.clone();
@@ -595,7 +590,7 @@ impl Cache {
         if of_holder.len() >= MAX_QUERIES {
             of_holder.clear();
         }
-        let data = Arc::new(world.calculate(subject, query));
+        let data = Rc::new(world.calculate(subject, query));
         of_holder.insert(query.clone(), data.clone());
         data
     }

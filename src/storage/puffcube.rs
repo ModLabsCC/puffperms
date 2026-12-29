@@ -248,9 +248,8 @@ impl PuffcubeStore {
     }
 
     pub async fn log(&self, action: &Action) -> Result<()> {
-        let (page, _) = self.api.load(OWNER, "log").await?;
-        let mut page = page.as_i64().unwrap_or(0);
-        for _ in 0..5 {
+        let (last, _) = self.api.load(OWNER, "log").await?;
+        for page in (last.as_i64().unwrap_or(0)..).take(5) {
             let full = std::cell::Cell::new(false);
             let change = |old: Value| {
                 // An old page with this number is written over
@@ -271,8 +270,8 @@ impl PuffcubeStore {
             if !full.get() {
                 return Ok(());
             }
-            page += 1;
-            let change = |old: Value| (old.as_i64().unwrap_or(0) < page).then(|| json!(page));
+            let next = page + 1;
+            let change = |old: Value| (old.as_i64().unwrap_or(0) < next).then(|| json!(next));
             self.api.change(OWNER, "log", change).await?;
         }
         Err("the log is full".into())

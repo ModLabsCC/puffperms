@@ -981,11 +981,6 @@ pub fn group_info_general(name: &str, display_name: &str, weight: Option<i32>) -
     ])
 }
 
-/// Something that is not in LuckPerms
-pub fn plain_message(message: &str) -> Text {
-    prefixed(text(message).color(AQUA))
-}
-
 pub fn plain_error(message: &str) -> Text {
     prefixed(text(message).color(RED))
 }

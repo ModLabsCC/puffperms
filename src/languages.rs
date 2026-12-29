@@ -62,8 +62,10 @@ pub fn reload(folder: &Path) {
         };
         let tag = tag.to_lowercase().replace('-', "_");
         let lines = parse_properties(&content);
-        // `de_de` helps somebody from Austria, too
-        if let Some((short, _)) = tag.split_once('_') {
+        // `de_de` helps somebody from Austria, too. English is there already, and `en_pt` is Pirate
+        if let Some((short, _)) = tag.split_once('_')
+            && short != "en"
+        {
             let language = out.entry(short.to_owned()).or_default();
             for (key, line) in &lines {
                 language.entry(key.clone()).or_insert_with(|| line.clone());
@@ -217,6 +219,7 @@ mod tests {
                 "luckperms.command.misc.none=pagh\nluckperms.a=1",
             ),
             ("custom/tlh_XX", "luckperms.command.misc.none=pagh!"),
+            ("repository/en_PT", "luckperms.command.misc.none=Nay"),
         ] {
             let path = folder
                 .join("translations")
@@ -225,11 +228,12 @@ mod tests {
             std::fs::write(path, line).unwrap();
         }
         reload(&folder);
-        assert_eq!(installed(&folder), ["tlh-XX"]);
+        assert_eq!(installed(&folder), ["en-PT", "tlh-XX"]);
         let none = tr("command.misc.none");
         assert_eq!(none.plain("tlh_xx"), "pagh!");
         assert_eq!(none.plain("tlh_yy"), "pagh");
         assert_eq!(none.plain("en_us"), "None");
+        assert_eq!(none.plain("en_pt"), "Nay");
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

@@ -1,13 +1,16 @@
 //! Puffcube's own services, which every server there reaches without a key.
 
+use std::path::Path;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::net::{Reply, Result, request};
+use crate::net::{Reply, Result, connect, request};
 
 pub const ADDRESS: &str = "http://127.0.0.1:8080";
 const LIMIT: Duration = Duration::from_secs(15);
+/// Says that the permissions of this server are not in its folder
+const MEMORY: &str = "network.txt";
 
 /// The agent of Puffcube that this server talks to
 #[derive(Clone, Debug)]
@@ -115,6 +118,11 @@ impl Puffcube {
     /// Looks whether this server is on Puffcube. Something else can use the same port on other
     /// computers, so only a well known answer counts
     pub async fn find(&self) -> Found {
+        // Most servers are not there. This way, Puffkin does not write that down as an error
+        let port = self.address.trim_start_matches("http://");
+        if connect(port, 80).await.is_err() {
+            return Found::Nothing;
+        }
         match self
             .json("GET", "/network", None, Duration::from_secs(5))
             .await
@@ -132,6 +140,35 @@ impl Puffcube {
             Err(Problem::Named(name)) if name == "no_network" => Found::Alone,
             Err(_) => Found::Nothing,
         }
+    }
+
+    /// Like [`Self::find`], but remembers in the folder that there was a network. If Puffcube is
+    /// gone for a moment, the server must not start with files that know nobody
+    pub async fn find_again(&self, folder: &Path) -> Result<Found> {
+        let memory = folder.join(MEMORY);
+        let found = self.find().await;
+        match &found {
+            Found::Network(place) => {
+                let line = format!(
+                    "This server is {} in a network on Puffcube, where its permissions are.\n\
+                     Delete this file if you moved the server to another place.\n",
+                    place.name
+                );
+                if std::fs::read_to_string(&memory).ok().as_ref() != Some(&line) {
+                    std::fs::write(&memory, line)
+                        .map_err(|error| format!("cannot write {MEMORY}: {error}"))?;
+                }
+            }
+            Found::Alone => drop(std::fs::remove_file(&memory)),
+            Found::Nothing if memory.exists() => {
+                return Err(format!(
+                    "This server was in a network on Puffcube, but Puffcube does not answer. If \
+                     you moved the server to another place, delete plugins/data/puffperms/{MEMORY}"
+                ));
+            }
+            Found::Nothing => {}
+        }
+        Ok(found)
     }
 
     /// A value and its version. Before the first time, that is null and 0

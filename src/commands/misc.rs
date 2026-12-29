@@ -221,16 +221,19 @@ async fn tree(call: &Call<'_>) -> Outcome {
         }
         None => None,
     };
-    let all = Tree::new(app.known_permissions());
-    let Some(part) = all.find(scope) else {
-        return Err(m::tree_empty().into());
+    // On Puffkin, permissions start with the name of the plugin and a colon
+    let namespace = format!("{}:", scope.to_lowercase());
+    let known = app.known_permissions();
+    let of_plugin = known.iter().filter(|it| it.starts_with(&namespace));
+    let of_plugin = Tree::new(of_plugin.cloned());
+    let all = Tree::new(known);
+    let (part, prefix) = match all.find(scope) {
+        Some(part) if scope.is_empty() => (part, String::new()),
+        Some(part) => (part, format!("{}.", scope.to_lowercase())),
+        None if !of_plugin.endings().is_empty() => (&of_plugin, String::new()),
+        None => return Err(m::tree_empty().into()),
     };
     call.tell(m::tree_upload_start());
-    let prefix = if scope.is_empty() {
-        String::new()
-    } else {
-        format!("{}.", scope.to_lowercase())
-    };
     let mut out = serde_json::json!({
         "metadata": {
             "time": time::for_web(time::now()),

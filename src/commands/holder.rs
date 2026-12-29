@@ -8,7 +8,7 @@ use crate::core::context::ContextSet;
 use crate::core::duration::duration_long;
 use crate::core::engine::{Query, Tristate};
 use crate::core::holder::{Holder, HolderId, Mutation, TemporaryMerge, Track};
-use crate::core::node::{ChatMetaType, Equality, Node, NodeKind};
+use crate::core::node::{ChatMetaType, Ignoring, Node, NodeKind};
 use crate::core::text::{Text, empty, text};
 use crate::core::{shorthand, time};
 use crate::messages as m;
@@ -651,7 +651,7 @@ async fn switch_primary_group(call: &mut Call<'_>, mut edit: Edit<Owner>) -> Out
         return Err(m::user_primarygroup_error_alreadyhas(&name, &shown).into());
     }
     let node = Node::parent(&group.name);
-    if !user.has(&node, Equality::IgnoreExpiryTime) {
+    if !user.has(&node, Ignoring::Expiry) {
         call.tell(m::user_primarygroup_error_notmember(&name, &shown));
         user.set_node(node);
     }
@@ -734,7 +734,7 @@ async fn meta_set(call: &mut Call<'_>, mut edit: Edit<Owner>) -> Outcome {
     check_meta(call, &edit.now, &key, &contexts)?;
     let name = call.name(&edit.now);
     let node = Node::meta(&key, &value).contexts(contexts.clone());
-    if edit.now.has(&node, Equality::IgnoreExpiryTimeAndValue) {
+    if edit.now.has(&node, Ignoring::ExpiryAndValue) {
         return Err(m::already_has_meta(&name, &key, &value, &contexts).into());
     }
     count_and_remove(&mut edit.now, |node| {

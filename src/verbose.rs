@@ -11,11 +11,10 @@ use crate::app::{App, Sender};
 use crate::core::context::ContextSet;
 use crate::core::duration::duration_concise;
 use crate::core::engine::{CheckResult, Tristate};
-use crate::core::node::Node;
 use crate::core::text::{Text, join};
 use crate::core::time;
 use crate::messages as m;
-use crate::net::{sleep, spawn};
+use crate::net::sleep;
 
 /// Who asked, in the words of LuckPerms
 pub const PUFFKIN: &str = "PLATFORM_API_HAS_PERMISSION";
@@ -32,8 +31,8 @@ const LINES_CONSOLE: usize = 100;
 
 pub enum What {
     Permission(String, CheckResult),
-    /// A key, its value and the node behind it
-    Meta(String, Option<String>, Option<Node>),
+    /// A key and its value
+    Meta(String, Option<String>),
 }
 
 pub struct Event {
@@ -60,7 +59,7 @@ impl Event {
                 What::Permission(permission, result) => {
                     word == "permission" || starts(permission) || same(result.result.name())
                 }
-                What::Meta(key, value, _) => {
+                What::Meta(key, value) => {
                     word == "meta" || starts(key) || same(value.as_deref().unwrap_or("null"))
                 }
             }
@@ -71,7 +70,7 @@ impl Event {
             What::Permission(permission, result) => {
                 m::verbose_log_permission(&self.name, permission, result.result)
             }
-            What::Meta(key, value, _) => {
+            What::Meta(key, value) => {
                 m::verbose_log_meta(&self.name, key, value.as_deref().unwrap_or("null"))
             }
         }
@@ -80,7 +79,7 @@ impl Event {
     fn details(&self) -> Text {
         let (kind, processor, node) = match &self.what {
             What::Permission(_, result) => ("permission", result.processor, result.node.as_ref()),
-            What::Meta(_, _, node) => ("meta", None, node.as_ref()),
+            What::Meta(..) => ("meta", None, None),
         };
         let mut lines = vec![
             m::verbose_log_hover_type(kind),
@@ -118,12 +117,12 @@ impl Event {
                 }
                 (name, result.processor, result.node.as_ref())
             }
-            What::Meta(key, value, node) => {
+            What::Meta(key, value) => {
                 let value = value.as_deref().unwrap_or("null");
                 out["type"] = "meta".into();
                 out["key"] = key.as_str().into();
                 out["result"] = value.into();
-                (value, None, node.as_ref())
+                (value, None, None)
             }
         };
         // The website cannot do without a processor
@@ -391,8 +390,9 @@ impl Verbose {
         if this.on.replace(true) {
             return;
         }
-        let app = app.clone();
-        spawn(async move {
+        let this = app.clone();
+        app.run(async move {
+            let app = this;
             while app.verbose.on.get() {
                 sleep(LOOK).await;
                 let is_here = |listener: &Listener| {

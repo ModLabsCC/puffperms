@@ -595,8 +595,7 @@ impl MongoStore {
         collection: &str,
         find: Bson,
         new_id: Bson,
-        removed: &[Node],
-        added: &[Node],
+        (removed, added): (&[Node], &[Node]),
         all: &NodeMap,
         others: Doc,
     ) -> Result<()> {
@@ -655,8 +654,7 @@ impl MongoStore {
             "users",
             any_uuid(id).into(),
             Bson::uuid(id),
-            &removed,
-            &added,
+            (&removed, &added),
             &after.nodes,
             others,
         )
@@ -688,8 +686,7 @@ impl MongoStore {
             "groups",
             id.clone(),
             id,
-            &removed,
-            &added,
+            (&removed, &added),
             &after.nodes,
             Doc::default(),
         )

@@ -20,8 +20,11 @@ mod user;
 #[cfg(test)]
 mod web_tests;
 
+use std::pin::pin;
 use std::rc::Rc;
 use std::time::Duration;
+
+use futures_util::future::select;
 
 use crate::app::{App, Sender, tidy};
 use crate::core::action::{Target, TargetKind, Word, describe};
@@ -34,7 +37,7 @@ use crate::core::random::parse_uuid;
 use crate::core::text::{AQUA, DARK_GREEN, Text, empty, text};
 use crate::core::time;
 use crate::messages::{self as m, HolderName};
-use crate::net::{sleep, spawn};
+use crate::net::sleep;
 
 use args::{Args, is_name, is_quote, replace_short, split};
 use spec::{Command, MAIN, Slot};
@@ -481,16 +484,12 @@ pub async fn run(app: &Rc<App>, sender: &Sender, label: &str, input: &str) {
             app.commands.lock().await
         }
     };
-    let done = Rc::new(std::cell::Cell::new(false));
-    let (watch, watched, line) = (app.clone(), done.clone(), input.to_owned());
-    spawn(async move {
+    let watch = async {
         sleep(SLOW).await;
-        if !watched.get() {
-            watch.warn(&format!("/lp {line} still runs after 10 seconds"));
-        }
-    });
-    execute(app, sender, label, input).await;
-    done.set(true);
+        app.warn(&format!("/lp {input} still runs after 10 seconds"));
+        std::future::pending::<()>().await
+    };
+    select(pin!(execute(app, sender, label, input)), pin!(watch)).await;
     drop(guard);
 }
 

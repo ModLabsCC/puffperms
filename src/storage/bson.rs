@@ -199,8 +199,8 @@ fn uuid_bytes(id: &str) -> [u8; 16] {
         .filter_map(|digit| u8::try_from(digit).ok())
         .collect();
     let mut out = [0; 16];
-    for (byte, pair) in out.iter_mut().zip(digits.chunks_exact(2)) {
-        *byte = pair[0] << 4 | pair[1];
+    for (byte, [high, low]) in out.iter_mut().zip(digits.as_chunks().0) {
+        *byte = high << 4 | low;
     }
     out
 }

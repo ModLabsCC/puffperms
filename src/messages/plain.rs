@@ -34,6 +34,16 @@ pub fn commands_disabled() -> Text {
     )
 }
 
+/// Before the storage works. Only the console gets to know why
+pub fn not_ready(error: Option<String>) -> Text {
+    let reason = error.map_or_else(empty, |error| text(format!(": {error}")).color(GRAY));
+    prefixed(
+        text("Not ready yet, trying again every few seconds")
+            .color(RED)
+            .append(reason),
+    )
+}
+
 pub fn loading_database_error() -> Text {
     prefixed(
         tr("login.loading-database-error")
@@ -48,56 +58,8 @@ pub fn loading_database_error() -> Text {
     )
 }
 
-pub fn loading_state_error() -> Text {
-    prefixed(
-        tr("login.data-not-loaded-at-pre")
-            .color(RED)
-            .append(text(" - "))
-            .append(tr("login.unable-to-continue"))
-            .append(text("."))
-            .append(text(" "))
-            .append(tr("login.try-again"))
-            .append(text("."))
-            .append(text(" "))
-            .append(tr("login.server-admin-check-console-errors"))
-            .append(text(".")),
-    )
-}
-
-pub fn loading_state_error_cb_offline_mode() -> Text {
-    prefixed(
-        tr("login.data-not-loaded-at-pre")
-            .color(RED)
-            .append(text(" - "))
-            .append(tr("login.craftbukkit-offline-mode-error"))
-            .append(text("."))
-            .append(text(" "))
-            .append(tr("login.server-admin-check-console-info"))
-            .append(text(".")),
-    )
-}
-
-pub fn loading_setup_error() -> Text {
-    prefixed(
-        tr("login.unexpected-error")
-            .color(RED)
-            .append(text("."))
-            .append(text(" "))
-            .append(tr("login.try-again"))
-            .append(text(".")),
-    )
-}
-
 pub fn op_disabled() -> Text {
     prefixed(tr("opsystem.disabled").color(AQUA).append(text(".")))
-}
-
-pub fn op_disabled_sponge() -> Text {
-    prefixed(
-        tr("opsystem.sponge-warning")
-            .color(DARK_GREEN)
-            .append(text(".")),
-    )
 }
 
 pub fn verbose_log_permission(target: &str, permission: &str, result: Tristate) -> Text {
@@ -152,29 +114,6 @@ pub fn verbose_log_hover_context(set: &ContextSet) -> Text {
         .append(format_context_set(set))
 }
 
-pub fn verbose_log_hover_thread(thread_name: &str) -> Text {
-    tr("logs.verbose.hover.thread-key")
-        .color(AQUA)
-        .append(text(": "))
-        .append(text(thread_name).color(WHITE))
-}
-
-pub fn verbose_log_hover_trace_title() -> Text {
-    tr("logs.verbose.hover.trace-key")
-        .color(AQUA)
-        .append(text(":"))
-}
-
-pub fn verbose_log_hover_trace_content(content: &str) -> Text {
-    text(content).color(GRAY)
-}
-
-pub fn verbose_log_hover_trace_overflow(overflow: impl ToString) -> Text {
-    text("... ")
-        .color(WHITE)
-        .append(tr("logs.verbose.hover.overflow").args([text(overflow)]))
-}
-
 pub fn verbose_log_hover_processor(processor: &str) -> Text {
     tr("logs.verbose.hover.processor-key")
         .color(AQUA)
@@ -208,17 +147,6 @@ pub fn export_log(msg: &str) -> Text {
             .append(text(">").color(DARK_AQUA).bold())
             .append(text(" "))
             .append(text(msg).color(WHITE)),
-    )
-}
-
-pub fn export_log_progress(msg: &str) -> Text {
-    prefixed(
-        empty()
-            .append(tr("logs.export-prefix").color(DARK_AQUA))
-            .append(text(" "))
-            .append(text(">").color(DARK_AQUA).bold())
-            .append(text(" "))
-            .append(text(msg).color(GRAY)),
     )
 }
 
@@ -1098,17 +1026,6 @@ pub fn track_load_error() -> Text {
             .append(text("."))
             .append(text(" "))
             .append(tr("command.misc.loading.error.track"))
-            .append(text(".")),
-    )
-}
-
-pub fn tracks_load_error() -> Text {
-    prefixed(
-        tr("command.misc.loading.error.unexpected")
-            .color(RED)
-            .append(text("."))
-            .append(text(" "))
-            .append(tr("command.misc.loading.error.all-tracks"))
             .append(text(".")),
     )
 }
@@ -3116,30 +3033,6 @@ pub fn log_history_track_header(
     )
 }
 
-pub fn import_already_running() -> Text {
-    prefixed(
-        empty()
-            .color(RED)
-            .append(tr("command.import.already-running"))
-            .append(text("."))
-            .append(text(" "))
-            .append(tr("command.misc.wait-to-finish"))
-            .append(text(".")),
-    )
-}
-
-pub fn export_already_running() -> Text {
-    prefixed(
-        empty()
-            .color(RED)
-            .append(tr("command.export.already-running"))
-            .append(text("."))
-            .append(text(" "))
-            .append(tr("command.misc.wait-to-finish"))
-            .append(text(".")),
-    )
-}
-
 pub fn file_not_within_directory(file: &str) -> Text {
     prefixed(
         empty()
@@ -3158,17 +3051,6 @@ pub fn export_file_already_exists(file: &str) -> Text {
             .append(tr("command.export.error-term"))
             .append(text(": "))
             .append(tr("command.export.file.already-exists").args([text(file).color(DARK_RED)]))
-            .append(text(".")),
-    )
-}
-
-pub fn export_file_not_writable(file: &str) -> Text {
-    prefixed(
-        empty()
-            .color(RED)
-            .append(tr("command.export.error-term"))
-            .append(text(": "))
-            .append(tr("command.export.file.not-writable").args([text(file).color(DARK_RED)]))
             .append(text(".")),
     )
 }
