@@ -1,0 +1,252 @@
+# Settings of puffperms. They have the same names as in LuckPerms, so its wiki helps here too:
+# https://luckperms.net/wiki/Configuration
+#
+# After a change, type /lp reloadconfig. Settings marked with (restart) need a restart.
+
+
+# ---- The basics ----------------------------------------------------------------------------------
+
+# The name of this server, for permissions that only count on some servers (server=NAME).
+#
+#   auto     In a network on Puffcube, the group of this server. In a group with several servers,
+#            all of them have the same name. Anywhere else, no name.
+#   global   No name.
+#   a name   Exactly this name.
+server: auto
+
+# Where users, groups and tracks are saved. (restart)
+#
+#   auto            In a network on Puffcube, all servers share their permissions: in the PostgreSQL
+#                   of the network if there is one, otherwise in the data of the network.
+#                   Anywhere else, the same as yaml.
+#   yaml, json, toml                             One file for each user, group and track
+#   yaml-combined, json-combined, toml-combined  One file for all users, one for all groups, ...
+#   puffcube        The data of the network on Puffcube
+#   postgresql, mysql, mariadb, mongodb          A database, see "data" below
+storage-method: auto
+
+# How to reach the database. Only needed for a database. (restart)
+data:
+  # Add ":port" if it is not the usual one.
+  # On Puffcube: 127.0.0.1:5432 for the network, 127.0.0.1:5433 for the group, 127.0.0.1:5434 for
+  # this server. The user and the database are called puffcube, and there is no password.
+  address: localhost
+  database: minecraft
+  username: root
+  password: ''
+  # Put in front of the names of the tables
+  table-prefix: 'luckperms_'
+  # The same for MongoDB
+  mongodb-collection-prefix: ''
+  # Used instead of everything above. You need it if the user belongs to another database:
+  #   mongodb://USER:PASSWORD@ADDRESS/DATABASE?authSource=admin
+  mongodb-connection-uri: ''
+
+# Save some things somewhere else. (restart)
+split-storage:
+  enabled: false
+  methods:
+    user: yaml
+    group: yaml
+    track: yaml
+    uuid: yaml
+    log: yaml
+
+
+# ---- Several servers -----------------------------------------------------------------------------
+
+# Read everything again every so many minutes. -1 turns it off. Only needed if several servers share
+# a storage and there is no messaging service.
+sync-minutes: -1
+
+# Notice when somebody changes the files of yaml, json or toml by hand.
+watch-files: true
+
+# How servers tell each other about changes. (restart)
+#
+#   auto        In a network on Puffcube, by its messages. With a database, by the database.
+#   puffcube    The messages of the network on Puffcube
+#   sql         A table in MySQL or MariaDB
+#   postgresql  LISTEN and NOTIFY of PostgreSQL
+#   redis       See below. On Puffcube, 127.0.0.1:6379 is the one of the network.
+#   nats        See below
+#   none        Not at all
+messaging-service: auto
+
+# Tell the other servers after every command that changed something.
+auto-push-updates: true
+
+# Send new lines of the log to the other servers, and show theirs to players here.
+push-log-entries: true
+broadcast-received-log-entries: true
+
+redis:
+  address: 127.0.0.1:6379
+  username: ''
+  password: ''
+
+nats:
+  address: 127.0.0.1:4222
+  username: ''
+  password: ''
+  token: ''
+
+
+# ---- How permissions work ------------------------------------------------------------------------
+
+# What happens if somebody already has a temporary permission and gets it again.
+#   deny         Nothing, the command says so
+#   accumulate   The new time is added
+#   replace      The longer time counts
+temporary-add-behaviour: deny
+
+# How the primary group of a player is found.
+#   parents-by-weight      The group with the highest weight
+#   all-parents-by-weight  The same, but also looks at groups of groups
+#   stored                 The one set with /lp user NAME parent switchprimarygroup
+primary-group-calculation: parents-by-weight
+
+# Ask for more exact permissions, such as luckperms.user.permission.set.modify.others.
+argument-based-command-permissions: false
+
+# Only let somebody change a group, or put others into it, if they are in it themselves. Does not
+# count for the web editor.
+require-sender-group-membership-to-modify: false
+
+# Tell players with luckperms.log.notify about changes.
+log-notify: true
+
+# Lines that nobody is told about, as regular expressions.
+log-notify-filtered-descriptions: []
+
+# How several prefixes become one. "format" lists which ones are taken:
+#   highest, lowest                                  By their priority
+#   highest_own, lowest_own                          Only from the player
+#   highest_inherited, lowest_inherited              Only from groups
+#   highest_on_track_NAME, lowest_on_track_NAME      Only from groups on this track
+#   highest_not_on_track_NAME, lowest_not_on_track_NAME
+#   highest_from_group_NAME, lowest_from_group_NAME  Only from this group
+#   highest_not_from_group_NAME, lowest_not_from_group_NAME
+# "duplicates" says what happens to the same text twice: retain-all, first-only or last-only.
+meta-formatting:
+  prefix:
+    format:
+      - "highest"
+    duplicates: first-only
+    start-spacer: ""
+    middle-spacer: " "
+    end-spacer: ""
+  suffix:
+    format:
+      - "highest"
+    duplicates: first-only
+    start-spacer: ""
+    middle-spacer: " "
+    end-spacer: ""
+
+# Show prefix and suffix in chat. LuckPerms leaves this to other plugins, and so does puffperms
+# unless you turn it on. You can use <prefix>, <name>, <suffix>, <group> and <message>, and colours
+# such as <gray>. If a prefix ends with a colour, the name has it, too.
+chat-formatter:
+  enabled: false
+  message-format: "<prefix><name><suffix><reset>: <message>"
+
+# In which order groups of groups are looked at: breadth-first, depth-first-pre-order or
+# depth-first-post-order. After that, they can be sorted by weight once more.
+inheritance-traversal-algorithm: depth-first-pre-order
+post-traversal-inheritance-sort: false
+
+# If a permission has several values for one key, such as server=a server=b:
+#   at-least-one-value-per-key   One of them is enough
+#   all-values-per-key           All of them have to fit
+context-satisfy-mode: at-least-one-value-per-key
+
+# Leave these out, for example: [dimension-type, gamemode]
+disabled-contexts: []
+
+# Whether permissions and groups without a server or a world count everywhere.
+include-global: true
+include-global-world: true
+apply-global-groups: true
+apply-global-world-groups: true
+
+# If a meta key has several values: inheritance, highest-number or lowest-number. You can choose
+# another way for some keys, for example: {max-homes: highest-number}
+meta-value-selection-default: inheritance
+meta-value-selection: {}
+
+# some.permission.* and *
+apply-wildcards: true
+# some.permission also gives some.permission.more
+apply-sponge-implicit-wildcards: false
+# r=some\.(a|b).*
+apply-regex: true
+# some.{a,b,c} and some.{1-5}
+apply-shorthand: true
+
+# Another name for a world, for example: {world_nether: world}
+world-rewrite: {}
+
+# Weights and names of groups, if you do not want to set them with a command.
+group-weight: {}
+group-name-rewrite: {}
+
+
+# ---- Operators -----------------------------------------------------------------------------------
+
+# false takes operator away from everybody and turns off /op and /deop.
+enable-ops: true
+
+# true makes everybody an operator who has the permission luckperms.autoop, and nobody else.
+auto-op: false
+
+# Whether operators can use all commands of puffperms.
+commands-allow-op: true
+
+
+# ---- Everything else -----------------------------------------------------------------------------
+
+# Write to the log what happens when somebody joins.
+debug-logins: false
+
+# Do not let players in if their permissions could not be loaded.
+cancel-failed-logins: true
+
+# Let commands take names that no Minecraft account can have.
+allow-invalid-usernames: false
+
+# /lp bulkupdate changes everybody at once and only works in the console.
+skip-bulkupdate-confirmation: false
+disable-bulkupdate: false
+
+# Whether /lp user NAME parent remove may take away the primary group.
+prevent-primary-group-removal: false
+
+# Send players a new list of commands when their permissions change.
+update-client-command-list: true
+
+# Let /lp user take @p, @s and the like.
+resolve-command-selectors: true
+
+# At most two commands per second for each player.
+commands-rate-limit: true
+
+# Only let players or the console look, or turn the commands off.
+commands-read-only-mode:
+  players: false
+  console: false
+disable-luckperms-commands:
+  players: false
+  console: false
+
+# Get the messages of puffperms in other languages from LuckPerms, at most once a day. Players see
+# the language that they chose in Minecraft. Your own ones go to translations/custom.
+auto-install-translations: true
+
+# The website for /lp editor, /lp verbose and /lp tree. On Puffcube, puffperms reaches it through
+# Puffcube. Only change this if you run the website yourself. (restart)
+bytebin-url: https://usercontent.luckperms.net/
+bytesocks-url: https://usersockets.luckperms.net/
+web-editor-url: https://luckperms.net/editor/
+verbose-viewer-url: https://luckperms.net/verbose/
+tree-viewer-url: https://luckperms.net/treeview/
