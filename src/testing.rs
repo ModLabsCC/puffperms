@@ -1,13 +1,19 @@
 //! Small copies of the services that puffperms talks to, for tests.
 
-use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::rc::Rc;
 
+use futures_util::future::LocalBoxFuture;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
+use crate::app::{App, Host, Level, Player, Sender};
+use crate::commands;
+use crate::core::context::ContextSet;
+use crate::core::text::Text;
 use crate::puffcube::Puffcube;
 
 pub struct Request {
@@ -161,4 +167,176 @@ pub fn database(name: &str) -> Option<crate::core::config::Database> {
         collection_prefix: format!("t{unique}_"),
         connection_uri: String::new(),
     })
+}
+
+/// A Minecraft server that only remembers what it is told
+#[derive(Default)]
+pub struct FakeHost {
+    pub players: RefCell<Vec<Player>>,
+    pub ops: RefCell<BTreeSet<String>>,
+    pub contexts: RefCell<ContextSet>,
+    /// What players and the console got to see
+    pub said: RefCell<Vec<(String, String)>>,
+    pub refreshed: Cell<usize>,
+    pub ran: RefCell<Vec<(String, String)>>,
+}
+
+impl Host for FakeHost {
+    fn players(&self) -> Vec<Player> {
+        self.players.borrow().clone()
+    }
+
+    fn contexts(&self, _: &str) -> ContextSet {
+        self.contexts.borrow().clone()
+    }
+
+    fn possible_contexts(&self) -> ContextSet {
+        ContextSet::from_iter([("world", "overworld"), ("world", "the_nether")])
+    }
+
+    fn is_op(&self, id: &str) -> bool {
+        self.ops.borrow().contains(id)
+    }
+
+    fn set_op(&self, id: &str, op: bool) {
+        if op {
+            self.ops.borrow_mut().insert(id.to_owned());
+        } else {
+            self.ops.borrow_mut().remove(id);
+        }
+    }
+
+    fn tell(&self, id: &str, text: &Text) {
+        let line = (id.to_owned(), text.plain("en"));
+        self.said.borrow_mut().push(line);
+    }
+
+    fn log(&self, _: Level, line: &str) {
+        let line = ("log".to_owned(), line.to_owned());
+        self.said.borrow_mut().push(line);
+    }
+
+    fn permissions(&self) -> Vec<String> {
+        ["minecraft:command.gamemode", "minecraft:command.give"]
+            .map(str::to_owned)
+            .into()
+    }
+
+    fn refresh_commands(&self) {
+        self.refreshed.set(self.refreshed.get() + 1);
+    }
+
+    fn run_command(&self, id: &str, command: &str) -> LocalBoxFuture<'static, ()> {
+        let line = (id.to_owned(), command.to_owned());
+        self.ran.borrow_mut().push(line);
+        Box::pin(async {})
+    }
+
+    fn server_version(&self) -> String {
+        "test".to_owned()
+    }
+}
+
+pub const BOB: &str = "c1d60c50-70b5-4722-8057-87767557e50d";
+pub const EVE: &str = "069a79f4-44e9-4726-a5be-fca90e38aaf5";
+
+/// puffperms on such a server
+pub struct Server {
+    pub app: Rc<App>,
+    pub host: Rc<FakeHost>,
+    pub folder: PathBuf,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+impl Server {
+    /// Starts with these settings. Bob is online, Eve was here once
+    pub async fn start(config: &str) -> Self {
+        // Nobody answers there, so this server is not on Puffcube
+        let nobody = Puffcube {
+            address: "http://127.0.0.1:1".to_owned(),
+        };
+        Self::start_at(config, nobody).await
+    }
+
+    pub async fn start_at(config: &str, puffcube: Puffcube) -> Self {
+        let name = format!("puffperms-test-{}", crate::core::random::code(10));
+        let folder = std::env::temp_dir().join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("config.yml"), config).unwrap();
+        let host = Rc::new(FakeHost::default());
+        let app = App::start(host.clone(), folder.clone(), puffcube)
+            .await
+            .unwrap();
+        let server = Self { app, host, folder };
+        server.join(BOB, "Bob").await;
+        server.app.login(EVE, "Eve").await.unwrap();
+        server
+    }
+
+    pub async fn join(&self, id: &str, name: &str) {
+        self.app.login(id, name).await.unwrap();
+        self.host.players.borrow_mut().push(Player {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            locale: "en_us".to_owned(),
+        });
+        self.app.joined(id);
+    }
+
+    pub fn sender(&self, id: Option<&str>) -> Sender {
+        let host = self.host.clone();
+        let who = id.unwrap_or("console").to_owned();
+        Sender {
+            id: id.map(str::to_owned),
+            name: id
+                .and_then(|id| self.app.online(id))
+                .map_or("Console".to_owned(), |player| player.name),
+            reply: Rc::new(move |text| host.tell(&who, text)),
+        }
+    }
+
+    /// Types a command and gives the answer, without colours
+    pub async fn run_as(&self, id: Option<&str>, line: &str) -> String {
+        self.host.said.borrow_mut().clear();
+        let sender = self.sender(id);
+        commands::run(&self.app, &sender, "lp", line).await;
+        self.said(id.unwrap_or("console"))
+    }
+
+    /// The same for the console
+    pub async fn run(&self, line: &str) -> String {
+        self.run_as(None, line).await
+    }
+
+    pub fn said(&self, id: &str) -> String {
+        let said = self.host.said.borrow();
+        let lines = said.iter().filter(|(who, _)| who == id);
+        let lines: Vec<&str> = lines.map(|(_, line)| line.as_str()).collect();
+        lines.join("\n")
+    }
+
+    pub fn complete(&self, id: Option<&str>, input: &str) -> Vec<String> {
+        commands::complete(&self.app, &self.sender(id), input).1
+    }
+
+    /// What Puffkin gets to know about a permission
+    pub fn check(&self, id: &str, permission: &str) -> Option<bool> {
+        self.app.answer(id, permission)
+    }
+}
+
+/// Waits until something is true
+pub async fn until(what: impl Fn() -> bool) {
+    for _ in 0..500 {
+        if what() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("this never happened");
 }

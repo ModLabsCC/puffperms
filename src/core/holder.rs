@@ -160,8 +160,6 @@ pub struct User {
     /// The stored primary group. None means `default`
     pub primary_group: Option<String>,
     pub nodes: NodeMap,
-    /// Nodes that are gone after a restart
-    pub transient: NodeMap,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -295,7 +293,6 @@ impl User {
             username: None,
             primary_group: None,
             nodes: NodeMap::default(),
-            transient: NodeMap::default(),
         };
         user.give_default_if_needed();
         user

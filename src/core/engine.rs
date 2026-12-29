@@ -10,7 +10,7 @@ use super::config::{
     Config, Duplicates, MetaSelection, MetaStack, PrimaryGroupCalculation, Traversal,
 };
 use super::context::ContextSet;
-use super::holder::{DEFAULT_GROUP, Group, HolderId, NodeMap, Track, User};
+use super::holder::{DEFAULT_GROUP, Group, HolderId, Track, User};
 use super::node::{ChatMetaType, HolderType, Node, NodeKind};
 use super::shorthand;
 
@@ -120,16 +120,11 @@ impl<'a> Subject<'a> {
         }
     }
 
-    fn maps(self) -> impl Iterator<Item = &'a NodeMap> {
-        let (transient, normal) = match self {
-            Self::User(user) => (Some(&user.transient), &user.nodes),
-            Self::Group(group) => (None, &group.nodes),
-        };
-        transient.into_iter().chain([normal])
-    }
-
-    fn nodes(self) -> impl Iterator<Item = &'a Node> {
-        self.maps().flat_map(NodeMap::iter)
+    fn nodes(self) -> std::slice::Iter<'a, Node> {
+        match self {
+            Self::User(user) => user.nodes.iter(),
+            Self::Group(group) => group.nodes.iter(),
+        }
     }
 }
 

@@ -901,7 +901,7 @@ mod tests {
             ])
             .await;
         assert!(result.is_err());
-        let all = Backend::Sql(store);
+        let all = Backend::Sql(std::rc::Rc::new(store));
         check(&all).await;
         let Backend::Sql(store) = all else {
             unreachable!()

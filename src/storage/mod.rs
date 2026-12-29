@@ -5,8 +5,11 @@ pub mod document;
 pub mod file;
 pub mod mongo;
 pub mod mysql;
+pub mod open;
 pub mod puffcube;
 pub mod sql;
+
+use std::rc::Rc;
 
 use crate::core::action::{Action, Filter};
 use crate::core::holder::{Group, Track, User};
@@ -16,7 +19,7 @@ use crate::net::Result;
 pub enum Backend {
     File(file::FileStore),
     Puffcube(puffcube::PuffcubeStore),
-    Sql(sql::SqlStore),
+    Sql(Rc<sql::SqlStore>),
     Mongo(mongo::MongoStore),
 }
 
