@@ -158,7 +158,10 @@ pub mod tests {
             .enable_all()
             .build()
             .unwrap();
-        tokio::task::LocalSet::new().block_on(&runtime, task);
+        let limit = std::time::Duration::from_secs(60);
+        let task = async { tokio::time::timeout(limit, task).await };
+        let result = tokio::task::LocalSet::new().block_on(&runtime, task);
+        assert!(result.is_ok(), "this test hangs");
     }
 
     /// What every storage has to be able to do. It has to be empty

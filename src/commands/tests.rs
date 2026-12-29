@@ -5,7 +5,7 @@ use crate::storage::tests::run;
 use crate::testing::{BOB, EVE, Server, fake_puffcube, until};
 
 /// Checks that an answer has all of these parts
-fn has(answer: &str, parts: &[&str]) {
+pub fn has(answer: &str, parts: &[&str]) {
     for part in parts {
         assert!(answer.contains(part), "{part:?} is missing in:\n{answer}");
     }
@@ -144,11 +144,11 @@ fn temporary_permissions() {
 
         // It ends on its own
         server.run("creategroup vip").await;
+        server.run("user bob parent addtemp vip 2s").await;
+        server.run("group vip meta settemp x y 2s").await;
         server
-            .run("user bob permission settemp soon.gone true 1s")
+            .run("user bob permission settemp soon.gone true 2s")
             .await;
-        server.run("user bob parent addtemp vip 1s").await;
-        server.run("group vip meta settemp x y 1s").await;
         assert_eq!(server.check(BOB, "soon.gone"), Some(true));
         until(|| server.check(BOB, "soon.gone").is_none()).await;
         let answer = server.run("user bob parent info").await;

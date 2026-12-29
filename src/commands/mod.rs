@@ -1,14 +1,24 @@
 //! `/lp`: finds the right command, checks permissions, and shows the help.
 
+#![allow(
+    clippy::result_large_err,
+    reason = "it is the answer to a command, and there are not many of them"
+)]
+
 mod args;
+mod bulk;
+mod editor;
 mod group;
 mod holder;
 mod log;
+mod misc;
 mod spec;
 #[cfg(test)]
 mod tests;
 mod track;
 mod user;
+#[cfg(test)]
+mod web_tests;
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -44,6 +54,13 @@ impl From<Text> for Stop {
     fn from(text: Text) -> Self {
         Self::Say(text)
     }
+}
+
+/// What commands remember for later ones
+#[derive(Default)]
+pub struct Kept {
+    pub editor: editor::Store,
+    pub bulk: bulk::Waiting,
 }
 
 pub type Outcome = Result<(), Stop>;
@@ -420,7 +437,7 @@ fn is_disabled(config: &Config, sender: &Sender) -> bool {
 }
 
 /// Whether somebody may use a command
-pub fn is_authorized(app: &App, sender: &Sender, permission: &str) -> bool {
+pub fn is_authorized(app: &Rc<App>, sender: &Sender, permission: &str) -> bool {
     let config = app.config();
     let read_only = if sender.is_console() {
         config.read_only_console
@@ -430,7 +447,7 @@ pub fn is_authorized(app: &App, sender: &Sender, permission: &str) -> bool {
     (!read_only || only_reads(permission)) && app.may(sender, permission)
 }
 
-fn may_any(app: &App, sender: &Sender, command: &Command, scope: &str) -> bool {
+fn may_any(app: &Rc<App>, sender: &Sender, command: &Command, scope: &str) -> bool {
     command
         .permissions(scope)
         .iter()
@@ -549,7 +566,7 @@ struct Found<'a> {
 
 /// Follows the words to a command. If something is wrong, gives what to say
 fn find<'a>(
-    app: &App,
+    app: &Rc<App>,
     sender: &Sender,
     label: &str,
     main: &'static Command,
@@ -607,6 +624,9 @@ async fn dispatch(call: &mut Call<'_>, main: &Command, found: &Found<'_>) -> Out
             let user = call.load_user(&id).await?;
             let mut edit = Edit::new(user);
             tidy(&mut edit.now);
+            if (found.above, name) == ("", "editor") {
+                return editor::open_one(call, Owner::User(edit.now)).await;
+            }
             if user::run(call, name, found.above, &mut edit).await? {
                 return Ok(());
             }
@@ -620,6 +640,9 @@ async fn dispatch(call: &mut Call<'_>, main: &Command, found: &Found<'_>) -> Out
             let group = call.find_group(target)?;
             let mut edit = Edit::new(group);
             edit.now.remove_expired(time::now());
+            if (found.above, name) == ("", "editor") {
+                return editor::open_one(call, Owner::Group(edit.now)).await;
+            }
             if group::run(call, name, found.above, &mut edit).await? {
                 return Ok(());
             }
@@ -631,6 +654,9 @@ async fn dispatch(call: &mut Call<'_>, main: &Command, found: &Found<'_>) -> Out
         }
         "track" => {
             let track = call.find_track(target)?;
+            if name == "editor" {
+                return editor::open_track(call, track).await;
+            }
             track::run(call, name, track).await
         }
         "log" => log::run(call, name).await,
@@ -646,7 +672,11 @@ async fn dispatch(call: &mut Call<'_>, main: &Command, found: &Found<'_>) -> Out
             track::list(call);
             Ok(())
         }
-        _ => Err(m::command_not_recognised().into()),
+        "editor" => editor::open_all(call).await,
+        "applyedits" => editor::apply_edits(call).await,
+        "trusteditor" => editor::trust(call).await,
+        "bulkupdate" => bulk::run(call).await,
+        name => misc::run(call, name).await,
     }
 }
 
@@ -664,7 +694,7 @@ fn starting_with(words: impl IntoIterator<Item = String>, start: &str) -> Vec<St
 const MAX_SUGGESTIONS: usize = 200;
 
 /// What fits after `/lp`. Gives the place in the input that is replaced, too
-pub fn complete(app: &App, sender: &Sender, input: &str) -> (usize, Vec<String>) {
+pub fn complete(app: &Rc<App>, sender: &Sender, input: &str) -> (usize, Vec<String>) {
     let mut words = split(input, true);
     if words.is_empty() {
         words.push(String::new());
@@ -682,7 +712,7 @@ pub fn complete(app: &App, sender: &Sender, input: &str) -> (usize, Vec<String>)
     (start, out)
 }
 
-fn suggest(app: &App, sender: &Sender, words: &[String]) -> Vec<String> {
+fn suggest(app: &Rc<App>, sender: &Sender, words: &[String]) -> Vec<String> {
     let Some((first, mut rest)) = words.split_first() else {
         return Vec::new();
     };

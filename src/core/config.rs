@@ -154,6 +154,7 @@ pub struct Config {
     pub redis: Broker,
     pub nats: Broker,
     pub chat_format: Option<String>,
+    pub auto_install_translations: bool,
     pub bytebin_url: String,
     pub bytesocks_url: String,
     pub editor_url: String,
@@ -364,6 +365,7 @@ impl Config {
             chat_format: r
                 .bool("chat-formatter.enabled", false)
                 .then(|| r.string("chat-formatter.message-format", CHAT_FORMAT)),
+            auto_install_translations: r.bool("auto-install-translations", true),
             bytebin_url: url("bytebin-url", "https://usercontent.luckperms.net/"),
             bytesocks_url: url("bytesocks-url", "https://usersockets.luckperms.net/"),
             editor_url: url("web-editor-url", "https://luckperms.net/editor/"),

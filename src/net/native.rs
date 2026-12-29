@@ -2,7 +2,13 @@
 
 use std::time::Duration;
 
+use futures_util::lock::Mutex;
+use futures_util::stream::{SplitSink, SplitStream};
+use futures_util::{SinkExt, StreamExt};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use super::{Reply, Result, Stream, Url, text};
 
@@ -85,4 +91,43 @@ fn unchunk(mut input: &[u8]) -> Vec<u8> {
         input = &input[end + 4 + size..];
     }
     out
+}
+
+type Both = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+/// A WebSocket that sends and receives text
+pub struct Socket {
+    out: Mutex<SplitSink<Both, Message>>,
+    incoming: Mutex<SplitStream<Both>>,
+}
+
+impl Socket {
+    pub async fn open(url: &str) -> Result<Self> {
+        let (stream, _) = tokio_tungstenite::connect_async(url).await.map_err(text)?;
+        let (out, incoming) = stream.split();
+        Ok(Self {
+            out: Mutex::new(out),
+            incoming: Mutex::new(incoming),
+        })
+    }
+
+    pub async fn send(&self, message: String) -> Result<()> {
+        let mut out = self.out.lock().await;
+        out.send(Message::text(message)).await.map_err(text)
+    }
+
+    /// The next message, or nothing once the connection is over
+    pub async fn receive(&self) -> Option<String> {
+        loop {
+            match self.incoming.lock().await.next().await? {
+                Ok(Message::Text(message)) => return Some(message.as_str().to_owned()),
+                Ok(_) => {}
+                Err(_) => return None,
+            }
+        }
+    }
+
+    pub async fn close(&self) {
+        let _ = self.out.lock().await.close().await;
+    }
 }

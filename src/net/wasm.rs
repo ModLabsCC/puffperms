@@ -3,6 +3,7 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
+use puffkin_plugin_api::{WebSocket, WebsocketMessage};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex, split};
 use wasip3::clocks::monotonic_clock;
 use wasip3::http::client;
@@ -14,7 +15,7 @@ use wasip3::sockets::types::{
 use wasip3::wit_bindgen::{StreamResult, spawn_local};
 use wasip3::{wit_future, wit_stream};
 
-use super::{Reply, Result, Stream, Url};
+use super::{Reply, Result, Stream, USER_AGENT, Url};
 
 pub async fn sleep(time: Duration) {
     monotonic_clock::wait_for(u64::try_from(time.as_nanos()).unwrap_or(u64::MAX)).await;
@@ -157,4 +158,33 @@ pub async fn request(
         headers,
         body,
     })
+}
+
+/// A WebSocket that sends and receives text
+pub struct Socket(WebSocket);
+
+impl Socket {
+    pub async fn open(url: &str) -> Result<Self> {
+        let headers = vec![("User-Agent".to_owned(), USER_AGENT.to_owned())];
+        WebSocket::connect(url.to_owned(), headers).await.map(Self)
+    }
+
+    pub async fn send(&self, message: String) -> Result<()> {
+        self.0.send(WebsocketMessage::Text(message)).await
+    }
+
+    /// The next message, or nothing once the connection is over
+    pub async fn receive(&self) -> Option<String> {
+        loop {
+            match self.0.receive().await {
+                Ok(Some(WebsocketMessage::Text(message))) => return Some(message),
+                Ok(Some(WebsocketMessage::Binary(_))) => {}
+                Ok(None) | Err(_) => return None,
+            }
+        }
+    }
+
+    pub async fn close(&self) {
+        self.0.close().await;
+    }
 }

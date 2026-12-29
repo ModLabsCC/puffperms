@@ -6,20 +6,23 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use futures_util::future::LocalBoxFuture;
+use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio_tungstenite::tungstenite::Message;
 
 use crate::app::{App, Host, Level, Player, Sender};
 use crate::commands;
 use crate::core::context::ContextSet;
 use crate::core::text::Text;
+use crate::net::Socket;
 use crate::puffcube::Puffcube;
+use crate::web::crypto::{BrowserKey, Key, open};
 
 pub struct Request {
     pub method: String,
     pub path: String,
-    #[expect(dead_code, reason = "the web editor will look at them")]
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
 }
@@ -144,6 +147,171 @@ pub async fn fake_puffcube() -> Puffcube {
     Puffcube { address }
 }
 
+type Lines = tokio::sync::broadcast::Sender<(usize, String)>;
+
+/// What the website of LuckPerms has: a place for data, and channels between a server and a browser
+#[derive(Default)]
+pub struct Website {
+    pub address: String,
+    pub contents: RefCell<BTreeMap<String, Value>>,
+    channels: RefCell<BTreeMap<String, Lines>>,
+    members: Cell<usize>,
+}
+
+impl Website {
+    pub async fn open() -> Rc<Self> {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let site = Rc::new(Self {
+            address: format!("http://{}/", listener.local_addr().unwrap()),
+            ..Self::default()
+        });
+        let this = site.clone();
+        tokio::task::spawn_local(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let site = this.clone();
+                tokio::task::spawn_local(async move { site.answer(stream).await });
+            }
+        });
+        site
+    }
+
+    /// Settings that use this website
+    pub fn config(&self) -> String {
+        let address = &self.address;
+        format!("bytebin-url: {address}\nbytesocks-url: {address}\ncommands-rate-limit: false\n")
+    }
+
+    /// Puts something on the website, as a browser does
+    pub fn put(&self, data: Value) -> String {
+        let code = crate::core::random::code(8);
+        self.contents.borrow_mut().insert(code.clone(), data);
+        code
+    }
+
+    pub fn get(&self, code: &str) -> Value {
+        self.contents.borrow()[code].clone()
+    }
+
+    async fn answer(&self, mut stream: TcpStream) {
+        let mut start = [0; 2048];
+        let length = stream.peek(&mut start).await.unwrap_or(0);
+        let start = String::from_utf8_lossy(&start[..length]).to_lowercase();
+        if start.contains("upgrade: websocket") {
+            return self.connect(stream).await;
+        }
+        let Some(request) = read_request(&mut stream).await else {
+            return;
+        };
+        let named = |name: &str| request.headers.iter().any(|(it, _)| it == name);
+        assert!(named("user-agent"), "the website wants to know who asks");
+        let (status, location, body) = match (request.method.as_str(), request.path.as_str()) {
+            ("POST", "/post") => {
+                assert!(named("content-encoding"));
+                let code = self.put(crate::web::unpack(&request.body).unwrap());
+                (201, code, Vec::new())
+            }
+            ("GET", "/create") => {
+                let code = crate::core::random::code(8);
+                let lines = tokio::sync::broadcast::channel(16).0;
+                self.channels.borrow_mut().insert(code.clone(), lines);
+                (201, code, Vec::new())
+            }
+            ("GET", path) => match self.contents.borrow().get(&path[1..]) {
+                Some(data) => (200, String::new(), crate::web::pack(data).unwrap()),
+                None => (404, String::new(), Vec::new()),
+            },
+            _ => (404, String::new(), Vec::new()),
+        };
+        let head = format!(
+            "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nlocation: {location}\r\n\r\n",
+            body.len()
+        );
+        let _ = stream.write_all(head.as_bytes()).await;
+        let _ = stream.write_all(&body).await;
+        let _ = stream.shutdown().await;
+    }
+
+    /// Passes everything on to the others in the channel
+    async fn connect(&self, stream: TcpStream) {
+        use tokio_tungstenite::tungstenite::handshake::server::Request;
+        let mut name = String::new();
+        #[expect(clippy::result_large_err, reason = "the library wants it like this")]
+        let look = |request: &Request, response| {
+            name = request.uri().path()[1..].to_owned();
+            Ok(response)
+        };
+        let socket = tokio_tungstenite::accept_hdr_async(stream, look).await;
+        let (mut out, mut incoming) = socket.unwrap().split();
+        let lines = self.channels.borrow()[&name].clone();
+        let mut others = lines.subscribe();
+        let me = self.members.replace(self.members.get() + 1);
+        loop {
+            tokio::select! {
+                line = others.recv() => match line {
+                    Ok((from, line)) if from != me => {
+                        let _ = out.send(Message::text(line)).await;
+                    }
+                    Ok(_) => {}
+                    Err(_) => break,
+                },
+                message = incoming.next() => match message {
+                    Some(Ok(Message::Text(line))) => {
+                        let _ = lines.send((me, line.as_str().to_owned()));
+                    }
+                    Some(Ok(_)) => {}
+                    _ => break,
+                },
+            }
+        }
+    }
+}
+
+/// A browser with an open web editor
+pub struct Browser {
+    pub key: Key,
+    server: BrowserKey,
+    socket: Socket,
+}
+
+impl Browser {
+    /// Opens the page that a session belongs to
+    pub async fn open(site: &Website, session: &Value, key: Key) -> Self {
+        let socket = &session["socket"];
+        assert_eq!(socket["protocolVersion"], 2);
+        let channel = socket["channelId"].as_str().unwrap();
+        let url = site.address.replacen("http", "ws", 1) + channel;
+        Self {
+            key,
+            server: BrowserKey::parse(socket["publicKey"].as_str().unwrap()).unwrap(),
+            socket: crate::net::open_socket(&url).await.unwrap(),
+        }
+    }
+
+    pub async fn say(&self, message: Value) {
+        self.socket.send(self.key.sign(&message)).await.unwrap();
+    }
+
+    pub async fn hello(&self, nonce: &str, session: &str) {
+        self.say(json!({
+            "type": "hello", "nonce": nonce, "sessionId": session,
+            "browser": "Firefox on Linux", "publicKey": self.key.public(),
+        }))
+        .await;
+    }
+
+    /// The next message of the server. Others in the channel are heard, too, but do not count
+    pub async fn hear(&self) -> Value {
+        let limit = std::time::Duration::from_secs(5);
+        loop {
+            let frame = tokio::time::timeout(limit, self.socket.receive()).await;
+            let frame = frame.expect("the server says nothing").expect("the end");
+            if let Some((message, true)) = open(&frame, Some(&self.server)) {
+                return message;
+            }
+        }
+    }
+}
+
 /// A real database for a test, for example from Docker:
 /// `PUFFPERMS_TEST_MYSQL=root:password@127.0.0.1:3306/minecraft`. Without the variable there is no
 /// test, except on GitHub, where all of them have to be there
@@ -179,6 +347,7 @@ pub struct FakeHost {
     pub said: RefCell<Vec<(String, String)>>,
     pub refreshed: Cell<usize>,
     pub ran: RefCell<Vec<(String, String)>>,
+    app: RefCell<Option<Rc<App>>>,
 }
 
 impl Host for FakeHost {
@@ -229,7 +398,14 @@ impl Host for FakeHost {
     fn run_command(&self, id: &str, command: &str) -> LocalBoxFuture<'static, ()> {
         let line = (id.to_owned(), command.to_owned());
         self.ran.borrow_mut().push(line);
-        Box::pin(async {})
+        let app = self.app.borrow().clone();
+        let id = id.to_owned();
+        // The server looks whether the player may use the command
+        Box::pin(async move {
+            if let Some(app) = app {
+                app.answer(&id, "minecraft:command.give");
+            }
+        })
     }
 
     fn server_version(&self) -> String {
@@ -272,6 +448,7 @@ impl Server {
         let app = App::start(host.clone(), folder.clone(), puffcube)
             .await
             .unwrap();
+        *host.app.borrow_mut() = Some(app.clone());
         let server = Self { app, host, folder };
         server.join(BOB, "Bob").await;
         server.app.login(EVE, "Eve").await.unwrap();

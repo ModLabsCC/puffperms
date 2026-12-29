@@ -11,7 +11,9 @@ use futures_util::StreamExt;
 use futures_util::future::LocalBoxFuture;
 use futures_util::lock::Mutex;
 use futures_util::stream;
+use serde_json::{Value, json};
 
+use crate::commands::Kept;
 use crate::core::action::{Action, CONSOLE_ID, CONSOLE_NAME, Target};
 use crate::core::config::{Config, ContextsFile, DEFAULT_CONFIG};
 use crate::core::context::ContextSet;
@@ -25,6 +27,8 @@ use crate::messaging::{Message, Messages};
 use crate::net::{Result, sleep, spawn};
 use crate::puffcube::{Found, Place, Puffcube};
 use crate::storage::open::{Opener, Storage};
+use crate::verbose::{self, Verbose};
+use crate::web::Web;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -135,6 +139,9 @@ pub struct App {
     pub found: Found,
     pub storage: Storage,
     pub messages: Option<Messages>,
+    pub web: Web,
+    pub verbose: Verbose,
+    pub kept: Kept,
     pub started: i64,
     /// Commands run one after another
     pub commands: Mutex<()>,
@@ -213,6 +220,9 @@ impl App {
             }
         };
         let app = Rc::new(Self {
+            web: Web::new(&config, &puffcube, &found),
+            verbose: Verbose::default(),
+            kept: Kept::default(),
             host,
             folder,
             puffcube,
@@ -242,6 +252,7 @@ impl App {
     /// Finishes what is still to do before the server stops
     pub async fn stop(self: &Rc<Self>) {
         self.stopped.set(true);
+        self.kept.editor.close().await;
         if self.update_waits.replace(false) {
             self.jobs.borrow_mut().push_back(Job::Push(Message::Update));
         }
@@ -522,15 +533,45 @@ impl App {
     }
 
     /// The answer to Puffkin, or nothing if it has to decide by itself
-    pub fn answer(&self, id: &str, permission: &str) -> Option<bool> {
+    pub fn answer(self: &Rc<Self>, id: &str, permission: &str) -> Option<bool> {
         if permission == COMMAND_PERMISSION {
             return Some(self.may_use_commands(id));
         }
-        match self.check(id, permission).result {
+        let result = self.check(id, permission);
+        self.record_check(verbose::PUFFKIN, id, permission, &result);
+        match result.result {
             Tristate::True => Some(true),
             Tristate::False => Some(false),
             Tristate::Undefined => None,
         }
+    }
+
+    /// For `/lp verbose`
+    pub fn record_check(
+        self: &Rc<Self>,
+        origin: &'static str,
+        id: &str,
+        permission: &str,
+        result: &CheckResult,
+    ) {
+        if self.verbose.is_on() {
+            let what = verbose::What::Permission(permission.to_owned(), result.clone());
+            self.record(origin, id, what);
+        }
+    }
+
+    pub fn record(self: &Rc<Self>, origin: &'static str, id: &str, what: verbose::What) {
+        let state = self.state.borrow();
+        let name = state.users.get(id).and_then(|it| it.user.username.clone());
+        drop(state);
+        self.verbose.offer(verbose::Event {
+            origin,
+            name: name.unwrap_or_else(|| id.to_owned()),
+            id: id.to_owned(),
+            contexts: self.current(id).map(|it| it.0).unwrap_or_default(),
+            time: time::millis(),
+            what,
+        });
     }
 
     fn may_use_commands(&self, id: &str) -> bool {
@@ -553,14 +594,18 @@ impl App {
     }
 
     /// What somebody has for one of the `luckperms.…` permissions. Operators have all of them
-    pub fn value(&self, sender: &Sender, permission: &str) -> Tristate {
+    pub fn value(self: &Rc<Self>, sender: &Sender, permission: &str) -> Tristate {
         match &sender.id {
-            Some(id) => self.player_value(id, permission),
+            Some(id) => {
+                let result = self.check(id, permission);
+                self.record_check(verbose::PUFFPERMS, id, permission, &result);
+                self.player_value(id, permission)
+            }
             None => Tristate::True,
         }
     }
 
-    pub fn may(&self, sender: &Sender, permission: &str) -> bool {
+    pub fn may(self: &Rc<Self>, sender: &Sender, permission: &str) -> bool {
         self.value(sender, permission).as_bool()
     }
 
@@ -960,16 +1005,27 @@ impl App {
         self.send(&Message::Update).await
     }
 
+    /// Such as `Bob@bedwars-1`
+    pub fn name_and_place(&self, sender: &Sender) -> String {
+        let name = if sender.is_console() {
+            CONSOLE_NAME
+        } else {
+            &sender.name
+        };
+        match self.server_name() {
+            Some(server) => format!("{name}@{server}"),
+            None => name.to_owned(),
+        }
+    }
+
+    /// Who puts something on the website
+    pub fn uploader(&self, sender: &Sender) -> Value {
+        json!({ "name": self.name_and_place(sender), "uuid": sender.id() })
+    }
+
     /// Writes down who did what, and tells those who want to know
     pub fn log(self: &Rc<Self>, sender: &Sender, target: Target, description: String) {
-        let mut name = if sender.is_console() {
-            CONSOLE_NAME.to_owned()
-        } else {
-            sender.name.clone()
-        };
-        if let Some(server) = self.server_name() {
-            name = format!("{name}@{server}");
-        }
+        let name = self.name_and_place(sender);
         let action = Action::new(sender.id(), &name, target, description);
         self.notify(&action, sender.id.as_deref());
         if self.messages.is_some() && self.config().push_log_entries {

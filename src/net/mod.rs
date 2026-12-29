@@ -17,7 +17,7 @@ use futures_util::future::{Either, select};
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
 
-pub use imp::{sleep, spawn};
+pub use imp::{Socket, sleep, spawn};
 
 pub type Result<T, E = String> = std::result::Result<T, E>;
 
@@ -27,6 +27,8 @@ pub trait Connection: AsyncRead + AsyncWrite + Unpin + 'static {}
 impl<T: AsyncRead + AsyncWrite + Unpin + 'static> Connection for T {}
 
 pub type Stream = Box<dyn Connection>;
+
+pub const USER_AGENT: &str = concat!("puffperms/", env!("CARGO_PKG_VERSION"));
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -130,7 +132,7 @@ pub async fn request(
     limit: Duration,
 ) -> Result<Reply> {
     let url = Url::parse(url)?;
-    let mut all: Vec<(String, String)> = vec![("user-agent".into(), "puffperms".into())];
+    let mut all: Vec<(String, String)> = vec![("user-agent".into(), USER_AGENT.into())];
     all.extend(
         headers
             .iter()
@@ -140,6 +142,11 @@ pub async fn request(
         all.push(("content-length".into(), body.len().to_string()));
     }
     within(limit, "the request", imp::request(method, &url, all, body)).await
+}
+
+/// Opens a WebSocket at an address that starts with `ws://` or `wss://`
+pub async fn open_socket(url: &str) -> Result<Socket> {
+    within(CONNECT_TIMEOUT, "the connection", Socket::open(url)).await
 }
 
 pub(crate) fn text(error: impl Display) -> String {

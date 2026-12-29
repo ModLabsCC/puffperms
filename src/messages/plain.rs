@@ -2398,6 +2398,32 @@ pub fn available_translations_header() -> Text {
     )
 }
 
+pub fn available_translations_entry(
+    tag: &str,
+    name: &str,
+    percent: impl ToString,
+    contributors: &[String],
+) -> Text {
+    prefixed(
+        empty()
+            .color(GRAY)
+            .append(text("- "))
+            .append(text(tag).color(AQUA))
+            .append(text(" ("))
+            .append(text(name).color(WHITE))
+            .append(text(") - "))
+            .append(
+                tr("command.translations.percent-translated").args([text(percent).color(GREEN)]),
+            )
+            .append_if(!contributors.is_empty(), || {
+                text(" - ")
+                    .append(tr("command.translations.translations-by"))
+                    .append(text(" "))
+                    .append(format_string_list(contributors))
+            }),
+    )
+}
+
 pub fn translations_download_prompt(label: &str) -> Text {
     lines([
         prefixed(

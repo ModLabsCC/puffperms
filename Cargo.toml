@@ -37,7 +37,8 @@ wasip3 = { version = "0.12", features = ["async-spawn"] }
 
 # Only for the tests, which run without a Minecraft server
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-tokio = { version = "1", features = ["macros", "net", "rt", "time"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake"] }
 
 [profile.release]
 opt-level = "s"
