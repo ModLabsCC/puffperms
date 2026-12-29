@@ -1,5 +1,5 @@
 //! What the plugin shares with the website of LuckPerms: it puts data there under a code, reads it
-//! again, and talks to an open web editor.
+//! again, and talks to an open web editor. Translations come from there, too.
 //!
 //! Servers on Puffcube cannot reach the internet, so Puffcube passes this on.
 
@@ -48,7 +48,7 @@ impl WebError {
 
 type Result<T> = std::result::Result<T, WebError>;
 
-/// The addresses of both services
+/// The addresses of all services
 #[derive(Debug, PartialEq, Eq)]
 pub struct Web {
     upload: String,
@@ -57,6 +57,10 @@ pub struct Web {
     create: String,
     /// The name of the channel comes after this
     socket: String,
+    /// The list of all translations
+    pub languages: String,
+    /// The language comes after this
+    pub language: String,
 }
 
 impl Web {
@@ -79,7 +83,19 @@ impl Web {
             let url = with_slash(&config.bytesocks_url);
             (format!("{url}create"), url)
         };
+        let (languages, language) = if has_relay {
+            let page = format!("{relay}/luckperms/translation");
+            (format!("{page}s"), page + "/")
+        } else {
+            let site = "https://metadata.luckperms.net";
+            (
+                format!("{site}/data/translations"),
+                format!("{site}/translation/"),
+            )
+        };
         Self {
+            languages,
+            language,
             upload,
             content,
             create,
@@ -184,6 +200,7 @@ mod tests {
         assert_eq!(web.content, "https://usercontent.luckperms.net/");
         assert_eq!(web.create, "https://usersockets.luckperms.net/create");
         assert_eq!(web.socket, "wss://usersockets.luckperms.net/");
+        assert_eq!(web.language, "https://metadata.luckperms.net/translation/");
 
         let place = Place {
             name: "a-1".into(),
@@ -195,6 +212,11 @@ mod tests {
             assert_eq!(web.content, "http://127.0.0.1:8080/luckperms/content/");
             assert_eq!(web.create, "http://127.0.0.1:8080/luckperms/socket");
             assert_eq!(web.socket, "ws://127.0.0.1:8080/luckperms/socket/");
+            assert_eq!(
+                web.languages,
+                "http://127.0.0.1:8080/luckperms/translations"
+            );
+            assert_eq!(web.language, "http://127.0.0.1:8080/luckperms/translation/");
         }
 
         // Somebody has a bytebin of their own

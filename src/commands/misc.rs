@@ -382,7 +382,7 @@ async fn import(call: &mut Call<'_>) -> Outcome {
 
 async fn translations(call: &Call<'_>) -> Outcome {
     call.tell(m::translations_searching());
-    let available = languages::available().await;
+    let available = languages::available(&call.app.web).await;
     let available =
         available.map_err(|error| Stop::Failed(error, m::translations_searching_error()))?;
     let folder = &call.app.folder;
@@ -397,7 +397,7 @@ async fn translations(call: &Call<'_>) -> Outcome {
                 app.warn(&format!("Cannot download {}: {error}", language.locale));
             }
         };
-        let installed = languages::install(folder, &available, progress).await;
+        let installed = languages::install(&call.app.web, folder, &available, progress).await;
         installed.map_err(|error| Stop::Failed(error, m::translations_searching_error()))?;
         call.tell(m::translations_install_complete());
         return Ok(());

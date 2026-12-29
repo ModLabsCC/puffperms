@@ -11,10 +11,8 @@ use crate::app::App;
 use crate::core::text::{parse_properties, set_languages};
 use crate::core::time;
 use crate::net::{Result, request, text};
-use crate::web::is_code;
+use crate::web::{Web, is_code};
 
-const LIST: &str = "https://metadata.luckperms.net/data/translations";
-const FILE: &str = "https://metadata.luckperms.net/translation/";
 const LIMIT: Duration = Duration::from_secs(20);
 const MAX_SIZE: usize = 1024 * 1024;
 const MAX_LANGUAGES: usize = 100;
@@ -132,13 +130,15 @@ async fn get(url: &str) -> Result<Vec<u8>> {
 }
 
 /// Languages on the website
-pub async fn available() -> Result<Vec<Language>> {
-    let answer = get(LIST).await?;
+pub async fn available(web: &Web) -> Result<Vec<Language>> {
+    let answer = get(&web.languages).await?;
     read_list(&serde_json::from_slice(&answer).map_err(text)?)
 }
 
-/// Downloads one language after another. Says which ones, and what does not work
+/// Downloads one language after another. Says which ones, and what does not work. Those keep the
+/// file that they had
 pub async fn install(
+    web: &Web,
     folder: &Path,
     languages: &[Language],
     mut progress: impl FnMut(&Language, Option<String>),
@@ -148,21 +148,23 @@ pub async fn install(
     let mut contents = BTreeMap::new();
     for language in languages {
         progress(language, None);
-        match get(&format!("{FILE}{}", language.id)).await {
-            Ok(content) => {
-                contents.insert(language.locale.replace('-', "_"), content);
-            }
-            Err(error) => progress(language, Some(error)),
-        }
+        let content = get(&format!("{}{}", web.language, language.id)).await;
+        let content = content.map_err(|error| progress(language, Some(error)));
+        contents.insert(language.locale.replace('-', "_"), content.ok());
     }
-    if contents.is_empty() {
+    if contents.values().all(Option::is_none) {
         return Ok(());
     }
     for old in files(&target) {
-        std::fs::remove_file(old).map_err(text)?;
+        let locale = old.file_stem().unwrap_or_default().to_string_lossy();
+        if !contents.contains_key(&*locale) {
+            std::fs::remove_file(&old).map_err(text)?;
+        }
     }
     for (locale, content) in contents {
-        std::fs::write(target.join(format!("{locale}.properties")), content).map_err(text)?;
+        if let Some(content) = content {
+            std::fs::write(target.join(format!("{locale}.properties")), content).map_err(text)?;
+        }
     }
     let status = json!({ "lastRefresh": u64::try_from(time::millis()).unwrap_or_default() });
     std::fs::write(target.join("status.json"), status.to_string()).map_err(text)?;
@@ -183,8 +185,8 @@ pub async fn refresh(app: &App) {
     if !app.config().auto_install_translations || !is_old(&app.folder) {
         return;
     }
-    if let Ok(languages) = available().await {
-        let _ = install(&app.folder, &languages, |_, _| {}).await;
+    if let Ok(languages) = available(&app.web).await {
+        let _ = install(&app.web, &app.folder, &languages, |_, _| {}).await;
     }
 }
 
