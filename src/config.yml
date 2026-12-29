@@ -38,7 +38,8 @@ data:
   table-prefix: 'luckperms_'
   # The same for MongoDB
   mongodb-collection-prefix: ''
-  # Used instead of everything above, starts with mongodb://
+  # Used instead of everything above. You need it if the user belongs to another database:
+  #   mongodb://USER:PASSWORD@ADDRESS/DATABASE?authSource=admin
   mongodb-connection-uri: ''
 
 # Save some things somewhere else. (restart)

@@ -657,6 +657,13 @@ impl App {
         if user.username.is_none() {
             user.username = self.storage.names.player_name(id).await?;
         }
+        // Databases only have the name in small letters
+        if let Some(name) = self.loaded_user(id).and_then(|loaded| loaded.username)
+            && let Some(stored) = &mut user.username
+            && stored.eq_ignore_ascii_case(&name)
+        {
+            *stored = name;
+        }
         Ok(user)
     }
 

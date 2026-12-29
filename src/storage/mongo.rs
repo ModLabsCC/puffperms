@@ -195,8 +195,12 @@ enum Failure {
 impl From<Failure> for String {
     fn from(failure: Failure) -> Self {
         let (Failure::Refused { why, .. } | Failure::Broken(why)) = failure;
-        format!("MongoDB says: {why}")
+        why
     }
+}
+
+fn says(error: &Doc) -> String {
+    format!("MongoDB says: {}", error.text("errmsg").unwrap_or("no"))
 }
 
 struct Client {
@@ -244,7 +248,7 @@ impl Client {
             .await
             .map_err(Failure::Broken)?;
         if answer.get("ok").and_then(Bson::as_bool) != Some(true) {
-            let why = answer.text("errmsg").unwrap_or("no").to_owned();
+            let why = says(&answer);
             let code = answer.number("code").unwrap_or(0);
             // It is no longer the one that writes, or stops
             if matches!(code, 91 | 189 | 10107 | 11600 | 11602 | 13435 | 13436) {
@@ -255,7 +259,7 @@ impl Client {
         if let Some(error) = answer.list("writeErrors").first().and_then(Bson::as_doc) {
             return Err(Failure::Refused {
                 code: error.number("code").unwrap_or(0),
-                why: error.text("errmsg").unwrap_or("no").to_owned(),
+                why: says(error),
             });
         }
         Ok(answer)
