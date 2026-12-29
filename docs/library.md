@@ -1,4 +1,4 @@
-Bob gets a red **[Admin]** in front of his name and can use `/gamemode`. Everybody else can't. puffperms decides who may do what on your server: with groups, ranks and prefixes, and with the web editor that you may know from LuckPerms.
+Bob can use `/gamemode`, and Eve can't. puffperms decides who may do what on your server: with groups, ranks and prefixes, and with the web editor that you may know from LuckPerms.
 
 ## Start in one minute
 
@@ -15,7 +15,7 @@ You have to be an operator for this. Changes count right away, and nobody has to
 | `/lp editor` | Opens the web editor |
 | `/lp creategroup vip` | Makes a group. `/lp deletegroup vip` removes it |
 | `/lp group vip permission set minecraft:command.time true` | Everybody in the group can use `/time` |
-| `/lp group vip meta setprefix 10 "<gold>[VIP] "` | Puts something in front of their names |
+| `/lp group vip meta setprefix 10 "<gold>[VIP] "` | Gives them a prefix. To see it in chat, turn on `chat-formatter` in the settings |
 | `/lp user Bob parent add vip` | Puts somebody into a group |
 | `/lp user Bob parent addtemp vip 7d` | Only for seven days |
 | `/lp user Bob permission set minecraft:command.kick false` | Forbids something |
