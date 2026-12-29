@@ -3,12 +3,12 @@
 use crate::core::engine::MetaData;
 
 /// Text that somebody else wrote, so that no part of it is a tag
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     text.replace('\\', "\\\\").replace('<', "\\<")
 }
 
 /// Turns `&c` and `§c` into `MiniMessage`. A prefix that has neither is `MiniMessage` already
-fn to_mini_message(value: &str) -> String {
+pub fn to_mini_message(value: &str) -> String {
     if !value.contains(['&', '§']) {
         return value.to_owned();
     }

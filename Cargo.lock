@@ -984,7 +984,7 @@ dependencies = [
 [[package]]
 name = "puffkin-plugin-api"
 version = "0.4.0+26.4.1-26.70"
-source = "git+https://github.com/ModLabsCC/puffkin#bd9a1fbdb8fc5abdcbca6a99798a9589c0a7007f"
+source = "git+https://github.com/ModLabsCC/puffkin#322d95ce66d10f435deadc1fdbdb3920d9c940b1"
 dependencies = [
  "postcard",
  "puffkin-plugin-macros",
@@ -1000,7 +1000,7 @@ dependencies = [
 [[package]]
 name = "puffkin-plugin-macros"
 version = "0.4.0+26.4.1-26.70"
-source = "git+https://github.com/ModLabsCC/puffkin#bd9a1fbdb8fc5abdcbca6a99798a9589c0a7007f"
+source = "git+https://github.com/ModLabsCC/puffkin#322d95ce66d10f435deadc1fdbdb3920d9c940b1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1010,7 +1010,7 @@ dependencies = [
 
 [[package]]
 name = "puffperms"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
  "fancy-regex",
