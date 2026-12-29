@@ -61,6 +61,29 @@ impl NodeMap {
         self.0.dedup();
     }
 
+    /// What has to go and what has to come to get from here to `after`
+    pub fn changes_to(&self, after: &Self) -> (Vec<Node>, Vec<Node>) {
+        let missing = |from: &Self, other: &Self| {
+            let other: std::collections::HashSet<&Node> = other.iter().collect();
+            from.iter()
+                .filter(|node| !other.contains(node))
+                .cloned()
+                .collect()
+        };
+        (missing(self, after), missing(after, self))
+    }
+
+    /// Makes the changes from [`changes_to`](Self::changes_to) here, and keeps everything that
+    /// somebody else changed meanwhile
+    pub fn apply(&mut self, removed: &[Node], added: &[Node]) {
+        for node in removed {
+            self.remove_exact(node);
+        }
+        for node in added {
+            self.add(node.clone());
+        }
+    }
+
     /// The groups in exactly this context
     pub fn parents_in(&self, contexts: &ContextSet) -> Vec<&Node> {
         self.0

@@ -33,10 +33,12 @@ impl ContextSet {
             .map(|(key, value)| (key.as_str(), value.as_str()))
     }
 
-    /// Adds a pair. Keys and values are lower case, empty ones are left out
+    /// Adds a pair. Keys and values are lower case. Empty ones are left out, and `server=global` and
+    /// `world=global`, which mean everywhere
     pub fn add(&mut self, key: &str, value: &str) {
         let (key, value) = (key.trim().to_lowercase(), value.trim().to_lowercase());
-        if !key.is_empty() && !value.is_empty() {
+        let everywhere = value == "global" && matches!(key.as_str(), "server" | "world");
+        if !key.is_empty() && !value.is_empty() && !everywhere {
             Arc::make_mut(&mut self.0).insert((key, value));
         }
     }

@@ -20,6 +20,7 @@ md-5 = "0.10"
 p256 = { version = "0.13", default-features = false, features = ["alloc", "ecdsa", "pkcs8"] }
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 puffkin-plugin-api = { git = "https://github.com/ModLabsCC/puffkin" }
+rsa = { version = "0.9", default-features = false, features = ["pem"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_yaml_ng = "0.10"

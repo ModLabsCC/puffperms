@@ -238,12 +238,6 @@ impl Filter {
     pub fn takes(&self, action: &Action) -> bool {
         let is =
             |kind: TargetKind, name: &str| action.target.kind == kind && action.target.name == name;
-        // What happens to users can also be about a group or a track
-        let mentions = |command: &str, name: &str| {
-            action.target.kind == TargetKind::User
-                && action.description.split(' ').any(|word| word == name)
-                && action.description.starts_with(command)
-        };
         self.source
             .as_ref()
             .is_none_or(|id| *id == action.source_id)
@@ -253,10 +247,11 @@ impl Filter {
             && self
                 .group
                 .as_ref()
-                .is_none_or(|name| is(TargetKind::Group, name) || mentions("parent", name))
-            && self.track.as_ref().is_none_or(|name| {
-                is(TargetKind::Track, name) || mentions("promote", name) || mentions("demote", name)
-            })
+                .is_none_or(|name| is(TargetKind::Group, name))
+            && self
+                .track
+                .as_ref()
+                .is_none_or(|name| is(TargetKind::Track, name))
             && self.search.as_ref().is_none_or(|search| {
                 let search = search.to_lowercase();
                 [
@@ -302,8 +297,10 @@ mod tests {
         };
         assert!(filter(|f| f.search = Some("BOB".into())));
         assert!(!filter(|f| f.search = Some("alice".into())));
-        assert!(filter(|f| f.group = Some("admin".into())));
-        assert!(!filter(|f| f.track = Some("admin".into())));
+        assert!(!filter(|f| f.group = Some("Bob".into())));
+        assert!(filter(|f| {
+            f.user = Some("c1d60c50-70b5-4722-8057-87767557e50d".into());
+        }));
         assert!(filter(|f| f.source = Some(CONSOLE_ID.into())));
     }
 }
