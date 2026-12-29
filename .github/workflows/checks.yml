@@ -1,0 +1,100 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgresql:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: minecraft
+          POSTGRES_PASSWORD: test-pass
+        ports: ["5432:5432"]
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: test-pass
+          MYSQL_DATABASE: minecraft
+        ports: ["3306:3306"]
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: test-pass
+          MARIADB_DATABASE: minecraft
+        ports: ["3307:3306"]
+      mongodb:
+        image: mongo:7
+        env:
+          MONGO_INITDB_ROOT_USERNAME: root
+          MONGO_INITDB_ROOT_PASSWORD: test-pass
+        ports: ["27017:27017"]
+    env:
+      PUFFPERMS_TEST_POSTGRESQL: minecraft:test-pass@127.0.0.1:5432/minecraft
+      PUFFPERMS_TEST_MYSQL: root:test-pass@127.0.0.1:3306/minecraft
+      PUFFPERMS_TEST_MARIADB: root:test-pass@127.0.0.1:3307/minecraft
+      PUFFPERMS_TEST_MONGODB: root:test-pass@127.0.0.1:27017/puffperms-test
+      PUFFPERMS_TEST_REDIS: :test-pass@127.0.0.1:6379/
+      PUFFPERMS_TEST_NATS: minecraft:test-pass@127.0.0.1:4222/
+    steps:
+      - uses: actions/checkout@v4
+      # These two need arguments, which services cannot have
+      - name: Start Redis and NATS
+        run: |
+          docker run -d -p 6379:6379 redis:7-alpine redis-server --requirepass test-pass
+          docker run -d -p 4222:4222 nats:2-alpine --user minecraft --pass test-pass
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: tests-${{ hashFiles('Cargo.lock') }}
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Wait for the databases
+        run: |
+          for port in 5432 3306 3307 27017 6379 4222; do
+            timeout 90 sh -c "until nc -z 127.0.0.1 $port; do sleep 1; done"
+          done
+          timeout 90 sh -c 'until docker exec ${{ job.services.mysql.id }} mysql -h 127.0.0.1 -uroot -ptest-pass -e "SELECT 1" minecraft; do sleep 1; done' > /dev/null 2>&1
+          timeout 90 sh -c 'until docker exec ${{ job.services.mariadb.id }} mariadb -h 127.0.0.1 -uroot -ptest-pass -e "SELECT 1" minecraft; do sleep 1; done' > /dev/null 2>&1
+      - run: cargo test --locked
+
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: plugin-${{ hashFiles('Cargo.lock') }}
+      - run: |
+          rustup toolchain install stable --profile minimal --component clippy --component rustfmt --target wasm32-wasip3
+          rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --target wasm32-wasip3 -- -D warnings
+      - run: cargo build --locked --release --target wasm32-wasip3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: puffperms
+          path: target/wasm32-wasip3/release/puffperms.wasm
+          if-no-files-found: error
