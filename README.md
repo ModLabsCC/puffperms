@@ -154,12 +154,18 @@ On Puffcube, servers have no internet, and Puffcube passes on only what is neede
 use puffkin_plugin_api::ipc;
 
 let question = br#"{"player": "Bob"}"#.to_vec();
-let answer = ipc::send_ipc_message("puffperms".into(), question).await;
+match ipc::send_ipc_message("puffperms".into(), question).await {
+    Ok(Ok(answer)) => {} // The bytes of the JSON
+    Ok(Err(why)) => {}   // Such as "nobody knows Bob"
+    Err(_) => {}         // puffperms is not on this server
+}
 ```
+
+Put `puffperms` into the `dependencies` of your plugin, so that it is there first.
 
 | Question | Answer |
 | --- | --- |
-| `{"player": "Bob"}` | `{"uuid": "…", "name": "Bob", "prefix": "<red>[Admin] ", "suffix": null, "primary_group": "admin", "groups": ["admin", "default"], "meta": {"max-homes": "5"}}` |
+| `{"player": "Bob"}` | `{"uuid": "…", "name": "Bob", "prefix": "<red>[Admin] ", "suffix": null, "primary_group": "admin", "groups": ["default", "admin"], "meta": {"max-homes": "5"}}` |
 | `{"player": "Bob", "permission": "shop.use"}` | `{"value": true}`, `false`, or `null` if nobody set it |
 | `{"player": "Bob", "meta": "max-homes"}` | `{"value": "5"}`, or `null` |
 
