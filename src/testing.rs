@@ -13,6 +13,7 @@ use crate::puffcube::Puffcube;
 pub struct Request {
     pub method: String,
     pub path: String,
+    #[expect(dead_code, reason = "the web editor will look at them")]
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
 }
@@ -79,11 +80,16 @@ pub async fn serve(
     address
 }
 
-/// The data of a network, with versions
+/// The data of a network, with versions, and its messages
 pub async fn fake_puffcube() -> Puffcube {
     let data: RefCell<BTreeMap<String, BTreeMap<String, (Value, i64)>>> = RefCell::default();
+    let messages: RefCell<Vec<Value>> = RefCell::default();
     let address = serve(move |request| {
-        let parts: Vec<&str> = request.path.split('/').skip(1).collect();
+        let (path, after) = request
+            .path
+            .split_once("?after=")
+            .unwrap_or((&request.path, ""));
+        let parts: Vec<&str> = path.split('/').skip(1).collect();
         let mut data = data.borrow_mut();
         let body: Value = serde_json::from_slice(&request.body).unwrap_or_default();
         let (status, answer) = match (request.method.as_str(), &parts[..]) {
@@ -109,6 +115,20 @@ pub async fn fake_puffcube() -> Puffcube {
             ("DELETE", ["network", "data", owner]) => {
                 data.remove(*owner);
                 (200, json!({}))
+            }
+            ("POST", ["network", "messages"]) => {
+                let mut messages = messages.borrow_mut();
+                let id = messages.len() + 1;
+                messages.push(json!({ "id": id, "topic": body["topic"], "body": body["body"] }));
+                (200, json!({}))
+            }
+            ("GET", ["network", "messages"]) => {
+                let messages = messages.borrow();
+                let after = after.parse().unwrap_or(messages.len());
+                (
+                    200,
+                    json!({ "messages": messages[after..], "last": messages.len() }),
+                )
             }
             _ => (404, json!({ "error": "not_found" })),
         };

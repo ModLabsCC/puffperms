@@ -1,5 +1,6 @@
 pub mod core;
 pub mod messages;
+pub mod messaging;
 pub mod net;
 pub mod puffcube;
 pub mod storage;
