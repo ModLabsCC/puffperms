@@ -8,7 +8,7 @@ puffperms is not made or supported by the LuckPerms team. Please [report problem
 
 ## Install
 
-You need Puffkin 0.4.2 or newer. 0.4.1 works too, but Tab replaces too much there while you type a command.
+You need Puffkin 0.4.4 or newer.
 
 1. Put `puffperms.wasm` into the folder `plugins` of your server. [How to build it](#build-it)
 2. Start the server. The console says `Version … is ready`.
@@ -125,6 +125,30 @@ chat-formatter:
 
 Prefixes can be written with colours such as `<red>` and `<gradient:red:blue>`, or in the old way with `&c`.
 
+## Placeholders
+
+Use them in any text of the server, such as the header of the tab list, a scoreboard, a sign or an item. Each player sees their own values there, and they change by themselves. So a name tag with `%puffperms_prefix%` shows everybody their own prefix, and not the one of that player.
+
+This shows everybody their group at the top of the screen:
+
+```text
+/bossbar add minecraft:rank "Your rank: %puffperms_primary_group_name%"
+/bossbar set minecraft:rank players @a
+```
+
+| Placeholder | What it shows |
+| --- | --- |
+| `%puffperms_prefix%`, `%puffperms_suffix%` | With its colours |
+| `%puffperms_primary_group_name%` | The most important group |
+| `%puffperms_groups%` | The groups that the player was put into |
+| `%puffperms_inherited_groups%` | Also those that these groups get everything from |
+| `%puffperms_meta_max-homes%` | The value of `max-homes`, or of any other key |
+| `%puffperms_in_group_vip%` | `yes` or `no` |
+| `%puffperms_inherits_group_vip%` | The same, also through other groups |
+| `%puffperms_check_permission_shop.use%` | `yes` or `no` |
+
+They have the names and answers of those from LuckPerms, but with `puffperms` in front. `/placeholder parse Bob %puffperms_prefix%` shows what Bob would see.
+
 ## The website
 
 `/lp editor`, `/lp verbose upload`, `/lp tree` and exports with `--upload` use the website luckperms.net. **Names, UUIDs and permissions of players go there**, also of some players who are not online. Whoever has the link can see them. If you don't use these commands, nothing about players goes there.
@@ -199,6 +223,7 @@ The plugin is then in `target/wasm32-wasip3/release/puffperms.wasm`.
 | `src/lib.rs` | What Puffkin has to know about the plugin |
 | `src/server.rs` | Events and commands of the server |
 | `src/app.rs` | Groups, tracks and players while the server runs |
+| `src/placeholders.rs`, `src/api.rs` | What texts and other plugins can ask for |
 | `src/core` | Works out who has which permission |
 | `src/commands`, `src/messages`, `src/lang` | Everything after `/lp`, and what it says |
 | `src/storage`, `src/messaging` | Files, databases and messages between servers |

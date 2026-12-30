@@ -22,6 +22,7 @@ mod languages;
 mod messages;
 mod messaging;
 mod net;
+mod placeholders;
 mod puffcube;
 mod server;
 mod storage;

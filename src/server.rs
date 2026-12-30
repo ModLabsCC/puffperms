@@ -30,7 +30,7 @@ use crate::core::text::Text;
 use crate::core::time;
 use crate::net::{sleep, spawn, within};
 use crate::puffcube::Puffcube;
-use crate::{chat, commands, languages, messages as m};
+use crate::{chat, commands, languages, messages as m, placeholders};
 
 /// How long Puffkin waits for the storage before it lets the server go on
 const START_LIMIT: Duration = Duration::from_secs(8);
@@ -299,6 +299,13 @@ pub async fn load(context: Context) -> Result<(), String> {
         children: Vec::new(),
     })?;
     listen(&context);
+    for name in placeholders::NAMES {
+        puffkin_plugin_api::placeholders::register(name, async move |request| {
+            let id = request.player?.get_id().to_string();
+            let value = placeholders::value(&*app()?, &id, name, request.argument.as_deref());
+            value.map(|value| TextComponent::from_mini_message(&value))
+        })?;
+    }
     context
         .register_command(command(), COMMAND_PERMISSION.to_owned())
         .await;

@@ -49,12 +49,25 @@ You don't have to change any. They are in `plugins/data/puffperms/config.yml`, a
 | `auto-op`, `enable-ops` | Operators work as always |
 | `auto-install-translations` | Players see the language that they chose in Minecraft |
 
+## Placeholders
+
+Write them into any text of the server, such as the tab list, a scoreboard or a sign. Each player sees their own values.
+
+| Placeholder | What it shows |
+| --- | --- |
+| `%puffperms_prefix%`, `%puffperms_suffix%` | With its colours |
+| `%puffperms_primary_group_name%` | The most important group |
+| `%puffperms_groups%` | All groups that the player was put into |
+| `%puffperms_meta_max-homes%` | The value of `max-homes`, or of any other key |
+| `%puffperms_in_group_vip%` | `yes` or `no` |
+| `%puffperms_check_permission_shop.use%` | `yes` or `no` |
+
 ## What goes to the web
 
 The editor is on luckperms.net. When you type `/lp editor`, `/lp tree` or `/lp verbose upload`, names, UUIDs and permissions of players go there, and whoever has the link can see them. If you don't use these commands, nothing about players leaves your server. Everything else also works without the web.
 
 ## Good to know
 
-- It needs Puffkin 0.4.2 or newer.
+- It needs Puffkin 0.4.4 or newer.
 - For other plugins: they can ask puffperms for prefixes, groups and values. The page of the source code says how.
 - puffperms is a port of LuckPerms, but not made or supported by its team. Please report problems [to us](https://github.com/ModLabsCC/puffperms/issues) and not to them.

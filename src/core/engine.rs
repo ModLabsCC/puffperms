@@ -185,6 +185,11 @@ impl<'a> World<'a> {
         groups.into_iter().map(Subject::Group).collect()
     }
 
+    /// The groups that a user is in directly, the most important ones first
+    pub fn parents_of(self, user: &'a User, query: &Query) -> Vec<Subject<'a>> {
+        self.parents(Subject::User(user), Subject::User(user), query)
+    }
+
     fn rank(self, group: &Group, origin: Subject<'_>) -> (i32, bool) {
         let primary = match origin {
             Subject::User(user) => user.stored_primary_group() == group.name,
