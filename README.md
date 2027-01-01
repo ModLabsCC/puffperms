@@ -189,9 +189,11 @@ Put `puffperms` into the `dependencies` of your plugin, so that it is there firs
 
 | Question | Answer |
 | --- | --- |
-| `{"player": "Bob"}` | `{"uuid": "…", "name": "Bob", "prefix": "<red>[Admin] ", "suffix": null, "primary_group": "admin", "groups": ["default", "admin"], "meta": {"max-homes": "5"}}` |
+| `{"player": "Bob"}` | `{"uuid": "…", "name": "Bob", "prefix": "<red>[Admin] ", "suffix": null, "primary_group": "admin", "groups": ["default", "admin"], "weight": 100, "meta": {"max-homes": "5"}}` |
 | `{"player": "Bob", "permission": "shop.use"}` | `{"value": true}`, `false`, or `null` if nobody set it |
 | `{"player": "Bob", "meta": "max-homes"}` | `{"value": "5"}`, or `null` |
+
+`weight` is the highest one of all these groups, for example to sort players by rank. It is `null` if none of them has one.
 
 **Change something** by running a command as the console, such as `lp user Bob parent add vip`.
 

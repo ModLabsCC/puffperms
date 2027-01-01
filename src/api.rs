@@ -12,7 +12,7 @@ use crate::verbose::{self, What};
 
 /// Answers a question, which is JSON:
 ///
-/// - `{"player": "Bob"}` gives prefix, suffix, groups and all meta values
+/// - `{"player": "Bob"}` gives prefix, suffix, groups, their highest weight and all meta values
 /// - `{"player": "Bob", "permission": "some.permission"}` gives `value`: true, false, or null if
 ///   nobody set it
 /// - `{"player": "Bob", "meta": "max-homes"}` gives `value`, which is a text or null
@@ -83,14 +83,15 @@ async fn about(app: &Rc<App>, id: &str) -> Result<Value, String> {
 }
 
 fn describe(app: &App, user: &User, query: &Query, data: &CachedData) -> Value {
-    let groups: Vec<String> = app.with_world(|world| {
+    let (groups, weight) = app.with_world(|world| {
         let tree = world.tree(Subject::User(user), query);
-        tree.iter()
-            .filter_map(|subject| match subject {
-                Subject::Group(group) => Some(group.name.clone()),
-                Subject::User(_) => None,
-            })
-            .collect()
+        let groups = tree.iter().filter_map(|subject| match subject {
+            Subject::Group(group) => Some(group),
+            Subject::User(_) => None,
+        });
+        let weight = groups.clone().filter_map(|group| world.weight(group)).max();
+        let names: Vec<String> = groups.map(|group| group.name.clone()).collect();
+        (names, weight)
     });
     json!({
         "uuid": user.id,
@@ -99,6 +100,7 @@ fn describe(app: &App, user: &User, query: &Query, data: &CachedData) -> Value {
         "suffix": data.meta.suffix,
         "primary_group": data.meta.primary_group,
         "groups": groups,
+        "weight": weight,
         "meta": data.meta.selected,
     })
 }
@@ -128,6 +130,14 @@ mod tests {
             assert_eq!(bob["prefix"], "&a[VIP] ");
             assert_eq!(bob["groups"], json!(["default", "vip"]));
             assert_eq!(bob["suffix"], Value::Null);
+            // Only the highest weight counts, also one that comes from the group of a group
+            assert_eq!(bob["weight"], Value::Null);
+            server.run("creategroup staff").await;
+            server.run("group staff setweight 50").await;
+            server.run("group vip parent add staff").await;
+            server.run("group vip setweight 10").await;
+            let bob = ask(json!({ "player": "Bob" })).await.unwrap();
+            assert_eq!(bob["weight"], 50);
             for (player, permission, value) in [
                 (BOB, "shop.use", json!(true)),
                 ("Eve", "shop.use", json!(false)),
